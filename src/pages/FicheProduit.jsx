@@ -32,30 +32,6 @@ export default function FicheProduit() {
   // Filiales autorisées pour cet utilisateur (toutes pour un admin)
   const [allowed, setAllowed] = useState(null); // null = en cours de chargement ; [] = aucune
 
-  useEffect(() => {
-    let cancel = false;
-    (async () => {
-      if (isAdmin) { setAllowed(FILIALES.map((_, i) => i)); return; }
-      try {
-        const email = (user?.email || '').toLowerCase();
-        const profs = email ? await base44.entities.UserProfile.filter({ user_email: email }) : [];
-        const names = (profs[0]?.filiales) || [];
-        const idx = FILIALES.map((f, i) => names.includes(f) ? i : -1).filter(i => i >= 0);
-        if (!cancel) setAllowed(idx);
-      } catch {
-        if (!cancel) setAllowed([]);
-      }
-    })();
-    return () => { cancel = true; };
-  }, [isAdmin, user]);
-
-  // Cale la filiale courante sur la première filiale autorisée
-  useEffect(() => {
-    if (allowed && allowed.length && !allowed.includes(formRef.current.filiale)) {
-      setForm((f) => { const nf = { ...f, filiale: allowed[0] }; return nf; });
-    }
-  }, [allowed]);
-
   const [form, setForm] = useState(EMPTY);
   const formRef = useRef(form);
   formRef.current = form;
@@ -125,6 +101,33 @@ export default function FicheProduit() {
   useEffect(() => { if (bridgeReady) pushToIframe(formRef.current, true); }, [bridgeReady, pushToIframe]);
 
   const updateField = (patch) => setForm((prev) => { const nf = { ...prev, ...patch }; pushToIframe(nf, false); return nf; });
+
+  // Charge les filiales autorisées (toutes pour un admin)
+  useEffect(() => {
+    let cancel = false;
+    (async () => {
+      if (isAdmin) { setAllowed(FILIALES.map((_, i) => i)); return; }
+      try {
+        const email = (user?.email || '').toLowerCase();
+        const profs = email && base44.entities.UserProfile
+          ? await base44.entities.UserProfile.filter({ user_email: email })
+          : [];
+        const names = (profs[0]?.filiales) || [];
+        const idx = FILIALES.map((f, i) => names.includes(f) ? i : -1).filter(i => i >= 0);
+        if (!cancel) setAllowed(idx);
+      } catch {
+        if (!cancel) setAllowed([]);
+      }
+    })();
+    return () => { cancel = true; };
+  }, [isAdmin, user]);
+
+  // Cale la filiale courante sur la première filiale autorisée
+  useEffect(() => {
+    if (allowed && allowed.length && !allowed.includes(formRef.current.filiale)) {
+      setForm((f) => ({ ...f, filiale: allowed[0] }));
+    }
+  }, [allowed]);
 
   const searchOne = async (ref, four) => {
     const res = await base44.functions.invoke('searchProduct', { reference: ref, fournisseur: four });
