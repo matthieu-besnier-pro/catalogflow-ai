@@ -8,7 +8,7 @@
 <main><aside><h1>Promo du moment</h1>
 <label>Filiale<select id="branch"><option>Gonnin Duris</option><option>Agri Montauban</option><option>Agri Santerre</option><option>Aprolia</option><option>Migaud</option><option>Sicloe</option><option>Socoteam</option></select></label><label>Type de fiche<select id="mode" aria-label="Type de fiche"><option>Fiche produit</option><option>Offre fournisseur</option></select></label>
 <label>Période de l’offre<input id="dates" placeholder="Du … au … (facultatif)"></label>
-<div id="prod">
+<input id="t1" type="hidden"><input id="t2" type="hidden"><div id="prod">
 <div class="row"><label>Marque<input id="brand" value="GYS"></label><label>Référence<input id="ref" value="GYS 031432"></label></div>
 <label>Produit<input id="title" value="Poste à souder Progys"></label>
 <label>Caractéristiques<input id="spec" value="200 A PFC  •  MMA et TIG Lift  •  Acier, fonte et inox"></label>
@@ -53,8 +53,8 @@ function header(){
  else if(I===2||I===4){
  poly(Y,[-143,-62],[158,-62],[140,2],[-161,2]);g.strokeStyle=B;g.lineWidth=3;g.strokeRect(-152,7,303,49);
  }else poly(Y,[-165,7],[176,7],[162,58],[-179,58]);
- text('PROMO',-3,[2,4].includes(I)?-9:-3,I===4?54:I===2?65:71,300,[2,4].includes(I)?W:I===6?Y:B,'race');
- text('DU MOMENT',0,47,I===4?37:41,289,[2,4].includes(I)?B:C,'race');g.restore();
+ text((typeof v==='function'&&v('t1'))||'PROMO',-3,[2,4].includes(I)?-9:-3,I===4?54:I===2?65:71,300,[2,4].includes(I)?W:I===6?Y:B,'race');
+ text((typeof v==='function'&&v('t2'))||'DU MOMENT',0,47,I===4?37:41,289,[2,4].includes(I)?B:C,'race');g.restore();
  if(I===0||I===5)rays(235,52,.52);
  if(I===1||I===3||I===4)slash(166,135,Y);
  if(I===6)poly(B,[0,0],[28,0],[0,59]);
@@ -118,7 +118,7 @@ Promise.all([document.fonts.load('20px race'),document.fonts.load('20px pop'),do
         await ensureReady();
         if(d.branch!=null&&document.getElementById('branch'))document.getElementById('branch').selectedIndex=d.branch;
         if(d.mode!=null&&document.getElementById('mode'))document.getElementById('mode').selectedIndex=d.mode;
-        setVal('dates',d.dates);setVal('brand',d.brand);setVal('ref',d.ref);setVal('title',d.title);setVal('spec',d.spec);setVal('old',d.old);setVal('price',d.price);
+        setVal('dates',d.dates);setVal('brand',d.brand);setVal('ref',d.ref);setVal('title',d.title);setVal('spec',d.spec);setVal('old',d.old);setVal('price',d.price);if('banner1' in d){var e1=document.getElementById('t1');if(e1)e1.value=d.banner1||'';}if('banner2' in d){var e2=document.getElementById('t2');if(e2)e2.value=d.banner2||'';}
         if(d.tax&&document.getElementById('tax'))document.getElementById('tax').value=d.tax;
         if('photoDataUrl' in d && d.photoDataUrl){ try{ await load('pic',d.photoDataUrl); state.pic=d.photoDataUrl; }catch(_){ } }
         try{ draw(); }catch(_){ }

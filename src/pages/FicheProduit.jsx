@@ -17,7 +17,8 @@ const FILIALES = [
 
 const EMPTY = {
   filiale: 0, dates: '', brand: '', ref: '', title: '', spec: '',
-  old: '', price: '', tax: 'HT', photoDataUrl: ''
+  old: '', price: '', tax: 'HT', photoDataUrl: '',
+  banner1: 'PROMO', banner2: 'DU MOMENT'
 };
 
 export default function FicheProduit() {
@@ -113,7 +114,8 @@ export default function FicheProduit() {
   const pushToIframe = useCallback((f, includePhoto = false) => {
     const data = {
       branch: f.filiale, mode: 0, dates: f.dates, brand: f.brand, ref: f.ref,
-      title: f.title, spec: f.spec, old: f.old, price: f.price, tax: f.tax
+      title: f.title, spec: f.spec, old: f.old, price: f.price, tax: f.tax,
+      banner1: f.banner1, banner2: f.banner2
     };
     if (includePhoto) data.photoDataUrl = f.photoDataUrl || '';
     post({ type: 'fillFiche', data });
@@ -360,6 +362,22 @@ export default function FicheProduit() {
             <div className="mt-3 space-y-1.5">
               <Label htmlFor="dates" className="text-sm">Période de l’offre <span className="text-muted-foreground font-normal">(facultatif)</span></Label>
               <Input id="dates" placeholder="ex : Du 1er au 15 mars" value={form.dates} onChange={e => updateField({ dates: e.target.value })} className="h-11" />
+            </div>
+          </section>
+
+          {/* Titre de l'affiche (texte libre du bandeau doré) */}
+          <section className="bg-card rounded-2xl border border-border p-5">
+            <h2 className="font-semibold text-sm mb-1">Titre de l’affiche</h2>
+            <p className="text-xs text-muted-foreground mb-3">Le bandeau doré. Par défaut « PROMO / DU MOMENT ».</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="b1" className="text-xs">Ligne 1</Label>
+                <Input id="b1" placeholder="PROMO" value={form.banner1} onChange={e => updateField({ banner1: e.target.value })} className="h-11" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="b2" className="text-xs">Ligne 2</Label>
+                <Input id="b2" placeholder="DU MOMENT" value={form.banner2} onChange={e => updateField({ banner2: e.target.value })} className="h-11" />
+              </div>
             </div>
           </section>
 
