@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
+import { appParams } from '@/lib/app-params';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/AuthContext';
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
-import { ArrowLeft, Loader2, ShieldCheck, User as UserIcon, Mail, Lock, Users as UsersIcon, UserPlus, Send, RefreshCw, Store, Zap, Search as SearchIcon } from "lucide-react";
+import { ArrowLeft, Loader2, ShieldCheck, User as UserIcon, Mail, Lock, Users as UsersIcon, UserPlus, Send, RefreshCw, Store, Zap, Search as SearchIcon, Link2, Copy, Check } from "lucide-react";
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { motion } from 'framer-motion';
@@ -41,6 +42,46 @@ export default function Users() {
   const [inviteError, setInviteError] = useState('');
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail.trim());
+
+  // Lien d'invitation partageable
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkFiliales, setLinkFiliales] = useState([]);
+  const [linkNote, setLinkNote] = useState('');
+  const [generating, setGenerating] = useState(false);
+  const [generatedLink, setGeneratedLink] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  const openLinkDialog = () => {
+    setLinkFiliales([]); setLinkNote(''); setGeneratedLink(''); setCopied(false); setLinkOpen(true);
+  };
+  const toggleLinkFiliale = (f) =>
+    setLinkFiliales((cur) => cur.includes(f) ? cur.filter(x => x !== f) : [...cur, f]);
+
+  const genCode = () => {
+    try { return crypto.randomUUID().replace(/-/g, '').slice(0, 14); }
+    catch { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
+  };
+
+  const generateLink = async () => {
+    setGenerating(true);
+    try {
+      const code = genCode();
+      await base44.entities.Invitation.create({
+        code, role: 'user', filiales: linkFiliales, note: linkNote.trim(), used: false
+      });
+      const baseUrl = (appParams.appBaseUrl || window.location.origin).replace(/\/$/, '');
+      setGeneratedLink(`${baseUrl}/invite?code=${code}`);
+    } catch (err) {
+      toast({ title: 'Lien non créé', description: err?.message || 'Réessayez.', variant: 'destructive' });
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const copyLink = async () => {
+    try { await navigator.clipboard.writeText(generatedLink); setCopied(true); setTimeout(() => setCopied(false), 2000); }
+    catch { /* le champ reste sélectionnable manuellement */ }
+  };
 
   const handleInvite = async (e) => {
     e.preventDefault();
@@ -152,6 +193,12 @@ export default function Users() {
                 <UsersIcon className="w-3.5 h-3.5" />
                 {users.length} membre{users.length > 1 ? 's' : ''}
               </Badge>
+            )}
+            {isAdmin && (
+              <Button variant="outline" className="gap-2" onClick={openLinkDialog}>
+                <Link2 className="w-4 h-4" />
+                Lien d’invitation
+              </Button>
             )}
             {isAdmin && (
               <Button className="gap-2" onClick={() => setInviteOpen(true)}>
@@ -382,6 +429,65 @@ export default function Users() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Fenêtre : lien d'invitation partageable */}
+      <Dialog open={linkOpen} onOpenChange={setLinkOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-3">
+              <span className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+                <Link2 className="w-5 h-5" />
+              </span>
+              Lien d’invitation
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 pt-1">
+            <p className="text-sm text-muted-foreground">
+              Générez un lien à envoyer (WhatsApp, SMS, e-mail). La personne crée son compte et accède
+              directement à la Fiche produit, avec les filiales choisies.
+            </p>
+
+            <div className="space-y-2">
+              <Label className="text-sm">Filiales attribuées</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {FILIALES.map((f) => (
+                  <button key={f} type="button" onClick={() => toggleLinkFiliale(f)}
+                    className={`text-xs px-2.5 py-1 rounded-full border transition ${linkFiliales.includes(f) ? 'bg-primary/10 text-primary border-primary/30' : 'bg-transparent text-muted-foreground border-border hover:border-primary/40'}`}>
+                    {f}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="link-note" className="text-sm">Note <span className="text-muted-foreground font-normal">(facultatif)</span></Label>
+              <Input id="link-note" placeholder="ex : Jean, magasin Aprolia" value={linkNote} onChange={e => setLinkNote(e.target.value)} className="h-11" />
+            </div>
+
+            {generatedLink ? (
+              <div className="space-y-2">
+                <Label className="text-sm text-emerald-700">Lien prêt — copiez-le et envoyez-le</Label>
+                <div className="flex gap-2">
+                  <Input readOnly value={generatedLink} onFocus={(e) => e.target.select()} className="h-11 font-mono text-xs" />
+                  <Button type="button" onClick={copyLink} className="h-11 shrink-0 gap-2">
+                    {copied ? <><Check className="w-4 h-4" /> Copié</> : <><Copy className="w-4 h-4" /> Copier</>}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">Ce lien est à usage unique.</p>
+              </div>
+            ) : null}
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button type="button" variant="outline" onClick={() => setLinkOpen(false)}>Fermer</Button>
+            <Button type="button" className="gap-2" onClick={generateLink} disabled={generating}>
+              {generating ? <><Loader2 className="w-4 h-4 animate-spin" /> Génération…</>
+                : <><Link2 className="w-4 h-4" /> {generatedLink ? 'Nouveau lien' : 'Générer le lien'}</>}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

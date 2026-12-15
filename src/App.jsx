@@ -1,12 +1,15 @@
+import { useEffect } from 'react';
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
-import { BrowserRouter as Router, Route, Routes } from 'react-router-dom';
+import { BrowserRouter as Router, Route, Routes, useNavigate } from 'react-router-dom';
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
+import { base44 } from '@/api/base44Client';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { Navigate } from 'react-router-dom';
+import InvitePage, { INVITE_KEY } from '@/pages/InvitePage';
 import Login from '@/pages/Login';
 import Register from '@/pages/Register';
 import ForgotPassword from '@/pages/ForgotPassword';
@@ -18,6 +21,24 @@ import CatagriEditor from '@/pages/CatagriEditor';
 import Presentation from '@/pages/Presentation';
 import Users from '@/pages/Users';
 import FicheProduit from '@/pages/FicheProduit';
+
+// Applique une invitation (code stocké au clic sur le lien) une fois l'utilisateur connecté.
+const InviteRedeemer = () => {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!user) return;
+    let code = null;
+    try { code = localStorage.getItem(INVITE_KEY); } catch { /* ignore */ }
+    if (!code) return;
+    (async () => {
+      try { await base44.functions.invoke('redeemInvitation', { code }); } catch { /* ignore */ }
+      try { localStorage.removeItem(INVITE_KEY); } catch { /* ignore */ }
+      navigate('/fiche-produit', { replace: true });
+    })();
+  }, [user, navigate]);
+  return null;
+};
 
 // Réserve une route aux administrateurs ; un utilisateur standard est renvoyé vers la Fiche produit.
 const AdminOnly = ({ children }) => {
@@ -51,7 +72,10 @@ const AuthenticatedApp = () => {
 
   // Render the main app
   return (
+    <>
+    <InviteRedeemer />
     <Routes>
+      <Route path="/invite" element={<InvitePage />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -69,6 +93,7 @@ const AuthenticatedApp = () => {
       </Route>
       <Route path="*" element={<PageNotFound />} />
     </Routes>
+    </>
   );
 };
 

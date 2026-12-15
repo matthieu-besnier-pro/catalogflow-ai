@@ -1,0 +1,32 @@
+{
+  "name": "Invitation",
+  "type": "object",
+  "properties": {
+    "code": {
+      "type": "string",
+      "description": "Code unique de l'invitation (dans le lien)"
+    },
+    "role": {
+      "type": "string",
+      "description": "Rôle attribué à l'invité (user par défaut)"
+    },
+    "filiales": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Filiales attribuées à l'invité"
+    },
+    "note": {
+      "type": "string",
+      "description": "Note facultative (ex : nom de la personne)"
+    },
+    "used": {
+      "type": "boolean",
+      "description": "Invitation déjà utilisée"
+    },
+    "used_by": {
+      "type": "string",
+      "description": "E-mail de la personne ayant utilisé l'invitation"
+    }
+  },
+  "required": ["code"]
+}
