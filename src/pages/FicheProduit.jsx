@@ -27,12 +27,53 @@ export default function FicheProduit() {
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
 
+  // Progression (perçue) de la recherche
+  const [progress, setProgress] = useState(0);
+  const [stage, setStage] = useState('');
+  const progressTimer = useRef(null);
+
+  const STAGES = [
+    { until: 35, label: 'Recherche du produit sur internet…' },
+    { until: 60, label: 'Analyse des informations et caractéristiques…' },
+    { until: 90, label: 'Récupération de la photo du produit…' },
+  ];
+
+  const startProgress = useCallback(() => {
+    clearInterval(progressTimer.current);
+    setProgress(6);
+    setStage(STAGES[0].label);
+    progressTimer.current = setInterval(() => {
+      setProgress((p) => {
+        const next = p + (92 - p) * 0.07; // asymptote vers ~92 %
+        const st = STAGES.find(s => next < s.until) || STAGES[STAGES.length - 1];
+        setStage(st.label);
+        return next;
+      });
+    }, 280);
+  }, []);
+
+  const stopProgress = useCallback((ok) => {
+    clearInterval(progressTimer.current);
+    progressTimer.current = null;
+    if (ok) {
+      setStage('Mise en page de la fiche…');
+      setProgress(100);
+      setTimeout(() => { setProgress(0); setStage(''); }, 900);
+    } else {
+      setProgress(0);
+      setStage('');
+    }
+  }, []);
+
+  useEffect(() => () => clearInterval(progressTimer.current), []);
+
   // En masse
   const [bulkText, setBulkText] = useState('');
   const [bulkRunning, setBulkRunning] = useState(false);
   const [bulkDone, setBulkDone] = useState(0);
   const [bulkTotal, setBulkTotal] = useState(0);
   const [bulkLog, setBulkLog] = useState([]);
+  const [bulkCurrent, setBulkCurrent] = useState('');
 
   // Réception des messages de l'iframe (pont)
   useEffect(() => {
@@ -87,13 +128,16 @@ export default function FicheProduit() {
     if (!reference.trim()) { setError('Indiquez une référence.'); return; }
     setLoading(true);
     setResult(null);
+    startProgress();
     try {
       const data = await searchOne(reference.trim(), fournisseur.trim());
       if (data?.error) throw new Error(data.error);
       setResult(data);
       await fillIframe(data, filiale);
+      stopProgress(true);
     } catch (err) {
       setError(err?.message || 'Échec de la recherche.');
+      stopProgress(false);
     } finally {
       setLoading(false);
     }
@@ -125,10 +169,13 @@ export default function FicheProduit() {
     setBulkLog([]);
     for (let i = 0; i < lines.length; i++) {
       const { reference: ref, fournisseur: four, old, price } = lines[i];
+      setBulkCurrent(ref);
+      startProgress();
       try {
         const data = await searchOne(ref, four);
         if (data?.error) throw new Error(data.error);
         await fillIframe(data, filiale, { old, price });
+        setStage('Génération du PNG…');
         post({ type: 'exportPng', name: ref });
         const png = await waitFor('png');
         if (png?.dataUrl) {
@@ -144,6 +191,9 @@ export default function FicheProduit() {
       setBulkDone(i + 1);
       await new Promise(r => setTimeout(r, 400));
     }
+    clearInterval(progressTimer.current);
+    setStage('');
+    setBulkCurrent('');
     setBulkRunning(false);
   };
 
@@ -206,6 +256,23 @@ export default function FicheProduit() {
                 </Button>
               </div>
 
+              {(loading || progress > 0) && (
+                <div className="space-y-1.5">
+                  <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-primary transition-all duration-300 ease-out"
+                      style={{ width: `${Math.round(progress)}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1.5">
+                      <Loader2 className="w-3 h-3 animate-spin" /> {stage || 'Préparation…'}
+                    </span>
+                    <span>{Math.round(progress)}%</span>
+                  </div>
+                </div>
+              )}
+
               {result && (
                 <div className="flex items-start gap-3 p-3 rounded-lg bg-primary/5 border border-primary/15 text-sm">
                   {result.photoDataUrl
@@ -243,6 +310,24 @@ export default function FicheProduit() {
                   mais le bloc prix reste à compléter.
                 </p>
               </div>
+              {bulkRunning && (
+                <div className="space-y-1.5">
+                  <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-primary transition-all duration-300 ease-out"
+                      style={{ width: `${bulkTotal ? Math.round((bulkDone / bulkTotal) * 100) : 0}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1.5 truncate">
+                      <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                      {bulkCurrent ? <><span className="font-mono">{bulkCurrent}</span> — {stage}</> : 'Préparation…'}
+                    </span>
+                    <span className="shrink-0">{bulkDone}/{bulkTotal}</span>
+                  </div>
+                </div>
+              )}
+
               {bulkLog.length > 0 && (
                 <div className="rounded-lg border border-border divide-y divide-border max-h-56 overflow-auto text-sm">
                   {bulkLog.map((l, i) => (
