@@ -4,21 +4,35 @@ const SUPPORTED_IMG_MIME = ['image/jpeg', 'image/png', 'image/webp'];
 const BLOCKED_EXT = /\.(avif|pdf|svg|tiff|bmp|ico|gif)(\?.*)?$/i;
 
 async function validateImageUrl(url) {
-  if (!url || typeof url !== 'string') return { valid: false };
-  if (BLOCKED_EXT.test(url.split('?')[0])) return { valid: false };
+  if (!url || typeof url !== 'string') return { valid: false, cutout: false };
+  if (BLOCKED_EXT.test(url.split('?')[0])) return { valid: false, cutout: false };
   try {
     const res = await fetch(url, {
       headers: { 'User-Agent': 'Mozilla/5.0', 'Range': 'bytes=0-2047' },
       signal: AbortSignal.timeout(7000)
     });
-    if (!res.ok) return { valid: false };
+    if (!res.ok) return { valid: false, cutout: false };
     const ct = (res.headers.get('content-type') || '').split(';')[0].trim();
     await res.body?.cancel();
-    if (!SUPPORTED_IMG_MIME.includes(ct)) return { valid: false };
-    return { valid: true };
+    if (!SUPPORTED_IMG_MIME.includes(ct)) return { valid: false, cutout: false };
+    // PNG = souvent détouré / fond transparent
+    const cutout = ct === 'image/png' || url.toLowerCase().split('?')[0].endsWith('.png');
+    return { valid: true, cutout };
   } catch {
-    return { valid: false };
+    return { valid: false, cutout: false };
   }
+}
+
+// Choisit la meilleure image d'une liste : préfère les PNG détourés / fond blanc
+async function pickBestImage(urls) {
+  const tested = [];
+  for (const u of urls.slice(0, 12)) {
+    const r = await validateImageUrl(u);
+    if (r.valid) tested.push({ url: u, cutout: r.cutout });
+  }
+  const cut = tested.find(t => t.cutout);
+  if (cut) return cut.url;
+  return tested.length ? tested[0].url : '';
 }
 
 function generateRefVariants(reference) {
@@ -88,6 +102,7 @@ Deno.serve(async (req) => {
 
     const refVariants = generateRefVariants(ref);
     const baseQuery = [marqueIn, ref].filter(Boolean).join(' ');
+    const cutoutQuery = `${baseQuery} png fond blanc détouré produit`;
 
     const [enrichment, ddgUrls] = await Promise.all([
       base44.asServiceRole.integrations.Core.InvokeLLM({
@@ -106,7 +121,7 @@ Renvoie :
 - caracteristiques : 2 à 4 caractéristiques techniques clés, séparées par " • " (ex: "200 A PFC • MMA et TIG Lift • Acier, fonte et inox"). Court, sans phrase.
 - categorie : catégorie produit
 - prix : prix public indicatif HT en nombre si tu le trouves de façon fiable, sinon null
-- photo_url : URL directe d'une image produit officielle (PNG/JPG), de préférence sur fond blanc
+- photo_url : URL directe d'une image produit officielle. PRIORITÉ ABSOLUE à une image PNG détourée sur fond blanc/transparent (packshot officiel du fabricant). Sinon, une photo produit nette sur fond clair.
 - source_info : URL de la fiche produit trouvée`,
         response_json_schema: {
           type: 'object',
@@ -121,17 +136,20 @@ Renvoie :
           }
         }
       }),
-      fetchDuckDuckGoImages([baseQuery, [marqueIn, ...refVariants.slice(0, 2)].join(' ')])
+      fetchDuckDuckGoImages([cutoutQuery, baseQuery, [marqueIn, ...refVariants.slice(0, 2)].join(' ')])
     ]);
 
-    // Choix de l'image : URL du LLM d'abord, sinon 1re image DDG valide
+    // Choix de l'image : on préfère un PNG détouré / fond blanc.
+    // 1) si le LLM propose un PNG détouré valide, on le garde ;
+    // 2) sinon on cherche le meilleur détouré parmi DDG ;
+    // 3) sinon on retombe sur l'URL LLM valide, puis la 1re image DDG valide.
     let photoUrl = '';
-    if (enrichment.photo_url && (await validateImageUrl(enrichment.photo_url)).valid) {
+    const llm = enrichment.photo_url ? await validateImageUrl(enrichment.photo_url) : { valid: false, cutout: false };
+    if (llm.valid && llm.cutout) {
       photoUrl = enrichment.photo_url;
     } else {
-      for (const u of ddgUrls.slice(0, 10)) {
-        if ((await validateImageUrl(u)).valid) { photoUrl = u; break; }
-      }
+      photoUrl = await pickBestImage(ddgUrls);
+      if (!photoUrl && llm.valid) photoUrl = enrichment.photo_url;
     }
 
     const photoDataUrl = photoUrl ? await toDataUrl(photoUrl) : null;

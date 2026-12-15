@@ -5,11 +5,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowLeft, Loader2, Wand2, Sparkles, Image as ImageIcon, FileDown, FileText } from "lucide-react";
+import {
+  ArrowLeft, Loader2, Search, Store, Image as ImageIcon, Download, Printer,
+  CheckCircle2, Percent, Layers, ChevronDown, FileText
+} from "lucide-react";
 
 const FILIALES = [
   'Gonnin Duris', 'Agri Montauban', 'Agri Santerre', 'Aprolia', 'Migaud', 'Sicloe', 'Socoteam'
 ];
+
+const EMPTY = {
+  filiale: 0, dates: '', brand: '', ref: '', title: '', spec: '',
+  old: '', price: '', tax: 'HT', photoDataUrl: ''
+};
 
 export default function FicheProduit() {
   const navigate = useNavigate();
@@ -17,65 +25,44 @@ export default function FicheProduit() {
   const pending = useRef({});
   const [bridgeReady, setBridgeReady] = useState(false);
 
-  const [tab, setTab] = useState('single'); // 'single' | 'bulk'
-  const [filiale, setFiliale] = useState(0);
+  const [form, setForm] = useState(EMPTY);
+  const formRef = useRef(form);
+  formRef.current = form;
 
-  // Une fiche
   const [reference, setReference] = useState('');
   const [fournisseur, setFournisseur] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState(null);
+  const [found, setFound] = useState(false);
 
-  // Progression (perçue) de la recherche
+  // Progression perçue
   const [progress, setProgress] = useState(0);
   const [stage, setStage] = useState('');
   const progressTimer = useRef(null);
-
   const STAGES = [
     { until: 35, label: 'Recherche du produit sur internet…' },
-    { until: 60, label: 'Analyse des informations et caractéristiques…' },
-    { until: 90, label: 'Récupération de la photo du produit…' },
+    { until: 62, label: 'Analyse des caractéristiques…' },
+    { until: 90, label: 'Récupération de la photo (fond blanc de préférence)…' },
   ];
-
   const startProgress = useCallback(() => {
     clearInterval(progressTimer.current);
-    setProgress(6);
-    setStage(STAGES[0].label);
+    setProgress(6); setStage(STAGES[0].label);
     progressTimer.current = setInterval(() => {
       setProgress((p) => {
-        const next = p + (92 - p) * 0.07; // asymptote vers ~92 %
-        const st = STAGES.find(s => next < s.until) || STAGES[STAGES.length - 1];
-        setStage(st.label);
+        const next = p + (92 - p) * 0.07;
+        setStage((STAGES.find(s => next < s.until) || STAGES[STAGES.length - 1]).label);
         return next;
       });
     }, 280);
   }, []);
-
   const stopProgress = useCallback((ok) => {
-    clearInterval(progressTimer.current);
-    progressTimer.current = null;
-    if (ok) {
-      setStage('Mise en page de la fiche…');
-      setProgress(100);
-      setTimeout(() => { setProgress(0); setStage(''); }, 900);
-    } else {
-      setProgress(0);
-      setStage('');
-    }
+    clearInterval(progressTimer.current); progressTimer.current = null;
+    if (ok) { setStage('Affiche prête ✓'); setProgress(100); setTimeout(() => { setProgress(0); setStage(''); }, 1000); }
+    else { setProgress(0); setStage(''); }
   }, []);
-
   useEffect(() => () => clearInterval(progressTimer.current), []);
 
-  // En masse
-  const [bulkText, setBulkText] = useState('');
-  const [bulkRunning, setBulkRunning] = useState(false);
-  const [bulkDone, setBulkDone] = useState(0);
-  const [bulkTotal, setBulkTotal] = useState(0);
-  const [bulkLog, setBulkLog] = useState([]);
-  const [bulkCurrent, setBulkCurrent] = useState('');
-
-  // Réception des messages de l'iframe (pont)
+  // Messages de l'aperçu
   useEffect(() => {
     const onMsg = (e) => {
       const m = e.data || {};
@@ -87,56 +74,57 @@ export default function FicheProduit() {
     return () => window.removeEventListener('message', onMsg);
   }, []);
 
-  const post = useCallback((msg) => {
-    iframeRef.current?.contentWindow?.postMessage(msg, '*');
-  }, []);
-
+  const post = useCallback((msg) => { iframeRef.current?.contentWindow?.postMessage(msg, '*'); }, []);
   const waitFor = (key, timeoutMs = 20000) => new Promise((resolve) => {
     pending.current[key] = resolve;
     setTimeout(() => { if (pending.current[key]) { pending.current[key] = null; resolve({ timeout: true }); } }, timeoutMs);
   });
+
+  const pushToIframe = useCallback((f, includePhoto = false) => {
+    const data = {
+      branch: f.filiale, mode: 0, dates: f.dates, brand: f.brand, ref: f.ref,
+      title: f.title, spec: f.spec, old: f.old, price: f.price, tax: f.tax
+    };
+    if (includePhoto) data.photoDataUrl = f.photoDataUrl || '';
+    post({ type: 'fillFiche', data });
+  }, [post]);
+
+  // Pousse l'état courant dès que l'aperçu est prêt
+  useEffect(() => { if (bridgeReady) pushToIframe(formRef.current, true); }, [bridgeReady, pushToIframe]);
+
+  const updateField = (patch) => setForm((prev) => { const nf = { ...prev, ...patch }; pushToIframe(nf, false); return nf; });
 
   const searchOne = async (ref, four) => {
     const res = await base44.functions.invoke('searchProduct', { reference: ref, fournisseur: four });
     return res.data;
   };
 
-  const fillIframe = async (data, branchIdx, overrides = {}) => {
-    const old = overrides.old != null && overrides.old !== '' ? String(overrides.old)
-      : (data.prix != null ? String(data.prix) : '');
-    post({
-      type: 'fillFiche',
-      data: {
-        branch: branchIdx,
-        mode: 0,
-        brand: data.marque || '',
-        ref: data.reference || '',
-        title: data.designation || '',
-        spec: data.caracteristiques || '',
-        old,
-        price: overrides.price != null ? String(overrides.price) : '',
-        tax: 'HT',
-        photoDataUrl: data.photoDataUrl || ''
-      }
-    });
-    await waitFor('filled');
-  };
-
-  const handleSingle = async (e) => {
-    e.preventDefault();
+  const handleSearch = async (e) => {
+    e?.preventDefault?.();
     setError('');
-    if (!reference.trim()) { setError('Indiquez une référence.'); return; }
+    if (!reference.trim()) { setError('Indiquez d’abord la référence du produit.'); return; }
     setLoading(true);
-    setResult(null);
     startProgress();
     try {
       const data = await searchOne(reference.trim(), fournisseur.trim());
       if (data?.error) throw new Error(data.error);
-      setResult(data);
-      await fillIframe(data, filiale);
+      setForm((prev) => {
+        const nf = {
+          ...prev,
+          brand: data.marque || fournisseur.trim() || prev.brand,
+          ref: reference.trim(),
+          title: data.designation || '',
+          spec: data.caracteristiques || '',
+          old: data.prix != null ? String(data.prix) : prev.old,
+          photoDataUrl: data.photoDataUrl || ''
+        };
+        pushToIframe(nf, true);
+        return nf;
+      });
+      setFound(true);
       stopProgress(true);
     } catch (err) {
-      setError(err?.message || 'Échec de la recherche.');
+      setError(err?.message || 'Produit introuvable. Vérifiez la référence / le fournisseur.');
       stopProgress(false);
     } finally {
       setLoading(false);
@@ -149,218 +137,256 @@ export default function FicheProduit() {
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
   };
 
+  const handleDownload = async () => {
+    post({ type: 'exportPng', name: form.ref });
+    const png = await waitFor('png');
+    if (png?.dataUrl) {
+      const safe = (form.ref || 'affiche').replace(/[^a-z0-9]/gi, '_');
+      downloadDataUrl(png.dataUrl, `Promo_${FILIALES[form.filiale].replaceAll(' ', '_')}_${safe}.png`);
+    } else {
+      setError("L'image n'a pas pu être générée. Réessayez.");
+    }
+  };
+
+  const discount = (() => {
+    const a = parseFloat(String(form.old).replace(',', '.'));
+    const p = parseFloat(String(form.price).replace(',', '.'));
+    if (a > 0 && p >= 0 && p < a) return Math.round(((a - p) / a) * 100);
+    return null;
+  })();
+  const canExport = discount != null;
+
+  // ── Mode « plusieurs affiches » ─────────────────────────────
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkText, setBulkText] = useState('');
+  const [bulkRunning, setBulkRunning] = useState(false);
+  const [bulkDone, setBulkDone] = useState(0);
+  const [bulkTotal, setBulkTotal] = useState(0);
+  const [bulkCurrent, setBulkCurrent] = useState('');
+  const [bulkLog, setBulkLog] = useState([]);
+
   const parseBulkLines = (txt) => txt.split('\n').map(l => l.trim()).filter(Boolean).map(line => {
-    const parts = line.split(/[;\t]/).map(s => s.trim());
-    return {
-      reference: parts[0],
-      fournisseur: parts[1] || fournisseur.trim(),
-      old: parts[2] || '',
-      price: parts[3] || ''
-    };
+    const p = line.split(/[;\t]/).map(s => s.trim());
+    return { reference: p[0], fournisseur: p[1] || fournisseur.trim(), old: p[2] || '', price: p[3] || '' };
   }).filter(r => r.reference);
 
   const handleBulk = async () => {
     const lines = parseBulkLines(bulkText);
-    if (lines.length === 0) { setError('Ajoutez au moins une référence.'); return; }
-    setError('');
-    setBulkRunning(true);
-    setBulkTotal(lines.length);
-    setBulkDone(0);
-    setBulkLog([]);
+    if (lines.length === 0) { setError('Ajoutez au moins une ligne (référence).'); return; }
+    setError(''); setBulkRunning(true); setBulkTotal(lines.length); setBulkDone(0); setBulkLog([]);
     for (let i = 0; i < lines.length; i++) {
       const { reference: ref, fournisseur: four, old, price } = lines[i];
-      setBulkCurrent(ref);
-      startProgress();
+      setBulkCurrent(ref); startProgress();
       try {
         const data = await searchOne(ref, four);
         if (data?.error) throw new Error(data.error);
-        await fillIframe(data, filiale, { old, price });
+        const nf = {
+          ...formRef.current, brand: data.marque || four || '', ref,
+          title: data.designation || '', spec: data.caracteristiques || '',
+          old: old || (data.prix != null ? String(data.prix) : ''), price: price || '',
+          photoDataUrl: data.photoDataUrl || ''
+        };
+        pushToIframe(nf, true);
+        await waitFor('filled');
         setStage('Génération du PNG…');
         post({ type: 'exportPng', name: ref });
         const png = await waitFor('png');
         if (png?.dataUrl) {
           const safe = ref.replace(/[^a-z0-9]/gi, '_');
-          downloadDataUrl(png.dataUrl, `Promo_${FILIALES[filiale].replaceAll(' ', '_')}_${safe}.png`);
+          downloadDataUrl(png.dataUrl, `Promo_${FILIALES[formRef.current.filiale].replaceAll(' ', '_')}_${safe}.png`);
           setBulkLog(l => [...l, { ref, ok: true, title: data.designation }]);
         } else {
-          setBulkLog(l => [...l, { ref, ok: false, title: 'Export indisponible (vérifiez les prix)' }]);
+          setBulkLog(l => [...l, { ref, ok: false, title: 'Export indisponible' }]);
         }
       } catch (err) {
         setBulkLog(l => [...l, { ref, ok: false, title: err?.message || 'Échec' }]);
       }
       setBulkDone(i + 1);
-      await new Promise(r => setTimeout(r, 400));
+      await new Promise(r => setTimeout(r, 350));
     }
-    clearInterval(progressTimer.current);
-    setStage('');
-    setBulkCurrent('');
-    setBulkRunning(false);
+    clearInterval(progressTimer.current); setStage(''); setBulkCurrent(''); setBulkRunning(false);
   };
+
+  const stepNum = (n, done) => (
+    <span className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${done ? 'bg-emerald-500 text-white' : 'bg-primary text-primary-foreground'}`}>
+      {done ? <CheckCircle2 className="w-4 h-4" /> : n}
+    </span>
+  );
 
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b border-border bg-card/80 backdrop-blur-sm sticky top-0 z-10">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate('/')}>
-            <ArrowLeft className="w-4 h-4" />
-          </Button>
-          <h1 className="font-bold text-lg flex items-center gap-2">
-            <FileText className="w-5 h-5 text-primary" /> Fiche produit
-          </h1>
+          <Button variant="ghost" size="icon" onClick={() => navigate('/')}><ArrowLeft className="w-4 h-4" /></Button>
+          <h1 className="font-bold text-lg flex items-center gap-2"><FileText className="w-5 h-5 text-primary" /> Créer une affiche promo</h1>
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-6 py-6 space-y-5">
-        {/* Carte de contrôle */}
-        <div className="bg-card rounded-2xl border border-border p-5">
-          {/* Onglets */}
-          <div className="flex gap-2 mb-4">
-            <button
-              onClick={() => setTab('single')}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition ${tab === 'single' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'}`}
-            >Une fiche</button>
-            <button
-              onClick={() => setTab('bulk')}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition ${tab === 'bulk' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'}`}
-            >En masse</button>
-          </div>
+      <main className="max-w-6xl mx-auto px-6 py-6 grid lg:grid-cols-[minmax(0,420px)_1fr] gap-6 items-start">
+        {/* Colonne gauche : parcours guidé */}
+        <div className="space-y-4">
+          {error && <div className="p-3 rounded-lg bg-destructive/10 text-destructive text-sm">{error}</div>}
 
-          {/* Filiale (commune) */}
-          <div className="mb-4 max-w-xs">
-            <Label htmlFor="filiale">Filiale</Label>
+          {/* Étape 1 : magasin */}
+          <section className="bg-card rounded-2xl border border-border p-5">
+            <div className="flex items-center gap-3 mb-3">
+              {stepNum(1)}
+              <h2 className="font-semibold flex items-center gap-2"><Store className="w-4 h-4 text-muted-foreground" /> Votre magasin</h2>
+            </div>
             <select
-              id="filiale"
-              value={filiale}
-              onChange={(e) => setFiliale(Number(e.target.value))}
-              className="w-full h-11 rounded-md border border-input bg-transparent px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
+              value={form.filiale}
+              onChange={(e) => updateField({ filiale: Number(e.target.value) })}
+              className="w-full h-12 rounded-lg border border-input bg-transparent px-3 text-base shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
             >
               {FILIALES.map((f, i) => <option key={f} value={i}>{f}</option>)}
             </select>
-          </div>
+          </section>
 
-          {error && <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">{error}</div>}
-
-          {tab === 'single' ? (
-            <form onSubmit={handleSingle} className="space-y-4">
-              <div className="grid sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
-                <div className="space-y-2">
-                  <Label htmlFor="ref">Référence</Label>
-                  <Input id="ref" placeholder="ex : GYS 031432" value={reference} onChange={e => setReference(e.target.value)} className="h-11" autoFocus />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="four">Fournisseur / marque</Label>
-                  <Input id="four" placeholder="ex : GYS" value={fournisseur} onChange={e => setFournisseur(e.target.value)} className="h-11" />
-                </div>
-                <Button type="submit" className="h-11 gap-2" disabled={loading || !bridgeReady}>
-                  {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> Recherche…</> : <><Wand2 className="w-4 h-4" /> Remplir la fiche</>}
-                </Button>
+          {/* Étape 2 : produit */}
+          <section className="bg-card rounded-2xl border border-border p-5">
+            <div className="flex items-center gap-3 mb-3">
+              {stepNum(2, found)}
+              <h2 className="font-semibold flex items-center gap-2"><Search className="w-4 h-4 text-muted-foreground" /> Quel produit ?</h2>
+            </div>
+            <form onSubmit={handleSearch} className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="ref" className="text-sm">Référence <span className="text-muted-foreground font-normal">(obligatoire)</span></Label>
+                <Input id="ref" placeholder="ex : GYS 031432" value={reference} onChange={e => setReference(e.target.value)} className="h-12 text-base" autoFocus />
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="four" className="text-sm">Fournisseur / marque <span className="text-muted-foreground font-normal">(conseillé)</span></Label>
+                <Input id="four" placeholder="ex : GYS" value={fournisseur} onChange={e => setFournisseur(e.target.value)} className="h-12 text-base" />
+              </div>
+              <Button type="submit" className="w-full h-12 text-base gap-2" disabled={loading || !bridgeReady}>
+                {loading ? <><Loader2 className="w-5 h-5 animate-spin" /> Recherche…</> : <><Search className="w-5 h-5" /> Trouver le produit</>}
+              </Button>
 
               {(loading || progress > 0) && (
-                <div className="space-y-1.5">
-                  <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-primary transition-all duration-300 ease-out"
-                      style={{ width: `${Math.round(progress)}%` }}
-                    />
+                <div className="space-y-1.5 pt-1">
+                  <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
+                    <div className="h-full rounded-full bg-primary transition-all duration-300 ease-out" style={{ width: `${Math.round(progress)}%` }} />
                   </div>
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span className="flex items-center gap-1.5">
-                      <Loader2 className="w-3 h-3 animate-spin" /> {stage || 'Préparation…'}
-                    </span>
+                    <span className="flex items-center gap-1.5"><Loader2 className="w-3 h-3 animate-spin" /> {stage || 'Préparation…'}</span>
                     <span>{Math.round(progress)}%</span>
                   </div>
                 </div>
               )}
-
-              {result && (
-                <div className="flex items-start gap-3 p-3 rounded-lg bg-primary/5 border border-primary/15 text-sm">
-                  {result.photoDataUrl
-                    ? <img src={result.photoDataUrl} alt="" className="w-14 h-14 object-contain rounded bg-white border border-border shrink-0" />
-                    : <div className="w-14 h-14 rounded bg-muted flex items-center justify-center shrink-0"><ImageIcon className="w-5 h-5 text-muted-foreground" /></div>}
-                  <div className="min-w-0">
-                    <p className="font-semibold">{result.designation || '—'} <span className="text-muted-foreground font-normal">· {result.marque}</span></p>
-                    <p className="text-muted-foreground truncate">{result.caracteristiques || 'Aucune caractéristique trouvée'}</p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {result.prix != null ? `Prix indicatif : ${result.prix} € HT · ` : ''}
-                      Ajustez les prix dans l'aperçu ci-dessous, puis exportez (PNG / PDF).
-                    </p>
-                  </div>
-                </div>
-              )}
             </form>
-          ) : (
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="bulk">Une ligne par produit — <code className="bg-muted px-1 rounded">référence ; fournisseur ; prix initial ; prix promo</code></Label>
-                <Textarea
-                  id="bulk"
-                  placeholder={"GYS 031432 ; GYS ; 440 ; 374\n7000550FR ; Kramp ; 120 ; 99\n963435 ; Amazone   (prix à compléter ensuite)"}
-                  value={bulkText}
-                  onChange={e => setBulkText(e.target.value)}
-                  className="min-h-[140px] font-mono text-sm"
-                />
-              </div>
-              <div className="flex items-center gap-3">
-                <Button onClick={handleBulk} className="h-11 gap-2" disabled={bulkRunning || !bridgeReady}>
-                  {bulkRunning ? <><Loader2 className="w-4 h-4 animate-spin" /> {bulkDone}/{bulkTotal}…</> : <><FileDown className="w-4 h-4" /> Générer les PNG</>}
-                </Button>
-                <p className="text-xs text-muted-foreground">
-                  Un PNG est téléchargé par ligne. Les prix sont facultatifs : sans prix promo, l'affiche se génère
-                  mais le bloc prix reste à compléter.
-                </p>
-              </div>
-              {bulkRunning && (
-                <div className="space-y-1.5">
-                  <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-primary transition-all duration-300 ease-out"
-                      style={{ width: `${bulkTotal ? Math.round((bulkDone / bulkTotal) * 100) : 0}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span className="flex items-center gap-1.5 truncate">
-                      <Loader2 className="w-3 h-3 animate-spin shrink-0" />
-                      {bulkCurrent ? <><span className="font-mono">{bulkCurrent}</span> — {stage}</> : 'Préparation…'}
-                    </span>
-                    <span className="shrink-0">{bulkDone}/{bulkTotal}</span>
-                  </div>
-                </div>
-              )}
 
-              {bulkLog.length > 0 && (
-                <div className="rounded-lg border border-border divide-y divide-border max-h-56 overflow-auto text-sm">
-                  {bulkLog.map((l, i) => (
-                    <div key={i} className="flex items-center gap-2 px-3 py-2">
-                      <span className={l.ok ? 'text-emerald-600' : 'text-amber-600'}>{l.ok ? '✓' : '⚠'}</span>
-                      <span className="font-mono text-xs text-muted-foreground">{l.ref}</span>
-                      <span className="truncate text-muted-foreground">{l.title}</span>
-                    </div>
+            {found && (
+              <div className="mt-3 flex items-start gap-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200">
+                {form.photoDataUrl
+                  ? <img src={form.photoDataUrl} alt="" className="w-14 h-14 object-contain rounded bg-white border border-emerald-200 shrink-0" />
+                  : <div className="w-14 h-14 rounded bg-white flex items-center justify-center shrink-0 border border-emerald-200"><ImageIcon className="w-5 h-5 text-muted-foreground" /></div>}
+                <div className="min-w-0 text-sm">
+                  <p className="font-semibold text-emerald-900 truncate">{form.title || '—'}</p>
+                  <p className="text-emerald-700/80 text-xs truncate">{form.spec || 'Vous pouvez compléter ci-dessous'}</p>
+                  <p className="text-xs text-emerald-700 mt-0.5">Trouvé ! Indiquez maintenant vos prix.</p>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Étape 3 : prix */}
+          <section className={`bg-card rounded-2xl border p-5 transition ${found ? 'border-border' : 'border-dashed border-border opacity-70'}`}>
+            <div className="flex items-center gap-3 mb-3">
+              {stepNum(3, canExport)}
+              <h2 className="font-semibold flex items-center gap-2"><Percent className="w-4 h-4 text-muted-foreground" /> Votre offre</h2>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="old" className="text-sm">Prix initial (€)</Label>
+                <Input id="old" inputMode="decimal" placeholder="440" value={form.old} onChange={e => updateField({ old: e.target.value })} className="h-12 text-base" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="price" className="text-sm font-semibold text-primary">Prix promo (€)</Label>
+                <Input id="price" inputMode="decimal" placeholder="374" value={form.price} onChange={e => updateField({ price: e.target.value })} className="h-12 text-base border-primary/40 focus-visible:ring-primary" />
+              </div>
+            </div>
+            <div className="flex items-center justify-between mt-3">
+              <div className="flex items-center gap-2 text-sm">
+                <span className="text-muted-foreground">Tarif</span>
+                <div className="inline-flex rounded-lg border border-border overflow-hidden">
+                  {['HT', 'TTC'].map(t => (
+                    <button key={t} type="button" onClick={() => updateField({ tax: t })}
+                      className={`px-3 py-1.5 text-sm ${form.tax === t ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground'}`}>{t}</button>
                   ))}
                 </div>
-              )}
+              </div>
+              {discount != null
+                ? <span className="text-sm font-bold text-emerald-600">Remise −{discount} %</span>
+                : <span className="text-xs text-muted-foreground">Le prix promo doit être inférieur au prix initial</span>}
             </div>
-          )}
+            <div className="mt-3 space-y-1.5">
+              <Label htmlFor="dates" className="text-sm">Période de l’offre <span className="text-muted-foreground font-normal">(facultatif)</span></Label>
+              <Input id="dates" placeholder="ex : Du 1er au 15 mars" value={form.dates} onChange={e => updateField({ dates: e.target.value })} className="h-11" />
+            </div>
+          </section>
 
-          {!bridgeReady && (
-            <p className="mt-3 text-xs text-muted-foreground flex items-center gap-1">
-              <Loader2 className="w-3 h-3 animate-spin" /> Chargement de l'éditeur d'affiche…
-            </p>
-          )}
+          {/* Étape 4 : export */}
+          <section className="bg-card rounded-2xl border border-border p-5">
+            <div className="flex items-center gap-3 mb-3">
+              {stepNum(4)}
+              <h2 className="font-semibold flex items-center gap-2"><Download className="w-4 h-4 text-muted-foreground" /> Récupérer l’affiche</h2>
+            </div>
+            {!canExport && <p className="text-xs text-muted-foreground mb-3">Renseignez les prix pour activer le téléchargement.</p>}
+            <div className="grid grid-cols-2 gap-3">
+              <Button onClick={handleDownload} disabled={!canExport} className="h-12 gap-2"><Download className="w-5 h-5" /> Image (PNG)</Button>
+              <Button onClick={() => post({ type: 'print' })} disabled={!canExport} variant="secondary" className="h-12 gap-2"><Printer className="w-5 h-5" /> Imprimer / PDF</Button>
+            </div>
+          </section>
+
+          {/* Mode plusieurs affiches (replié) */}
+          <section className="bg-card rounded-2xl border border-border">
+            <button onClick={() => setBulkOpen(o => !o)} className="w-full flex items-center justify-between p-4 text-sm font-medium">
+              <span className="flex items-center gap-2"><Layers className="w-4 h-4 text-muted-foreground" /> Plusieurs affiches à la fois</span>
+              <ChevronDown className={`w-4 h-4 transition ${bulkOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {bulkOpen && (
+              <div className="px-4 pb-4 space-y-3">
+                <p className="text-xs text-muted-foreground">Une ligne par produit : <code className="bg-muted px-1 rounded">référence ; fournisseur ; prix initial ; prix promo</code>. Un PNG est téléchargé par ligne.</p>
+                <Textarea value={bulkText} onChange={e => setBulkText(e.target.value)} className="min-h-[120px] font-mono text-sm"
+                  placeholder={"GYS 031432 ; GYS ; 440 ; 374\n7000550FR ; Kramp ; 120 ; 99"} />
+                <Button onClick={handleBulk} disabled={bulkRunning || !bridgeReady} className="h-11 gap-2">
+                  {bulkRunning ? <><Loader2 className="w-4 h-4 animate-spin" /> {bulkDone}/{bulkTotal}…</> : <><Download className="w-4 h-4" /> Générer les affiches</>}
+                </Button>
+                {bulkRunning && (
+                  <div className="space-y-1">
+                    <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                      <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${bulkTotal ? Math.round((bulkDone / bulkTotal) * 100) : 0}%` }} />
+                    </div>
+                    <p className="text-xs text-muted-foreground truncate"><span className="font-mono">{bulkCurrent}</span> — {stage}</p>
+                  </div>
+                )}
+                {bulkLog.length > 0 && (
+                  <div className="rounded-lg border border-border divide-y divide-border max-h-44 overflow-auto text-xs">
+                    {bulkLog.map((l, i) => (
+                      <div key={i} className="flex items-center gap-2 px-3 py-1.5">
+                        <span className={l.ok ? 'text-emerald-600' : 'text-amber-600'}>{l.ok ? '✓' : '⚠'}</span>
+                        <span className="font-mono text-muted-foreground">{l.ref}</span>
+                        <span className="truncate text-muted-foreground">{l.title}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
         </div>
 
-        {/* Aperçu / éditeur (trame HTML) */}
-        <div className="bg-card rounded-2xl border border-border overflow-hidden">
-          <div className="px-4 py-2 border-b border-border flex items-center gap-2 text-sm text-muted-foreground">
-            <Sparkles className="w-4 h-4 text-primary" /> Aperçu & édition de l'affiche — ajustez puis exportez
+        {/* Colonne droite : aperçu live */}
+        <div className="lg:sticky lg:top-24">
+          <div className="bg-card rounded-2xl border border-border overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-border flex items-center gap-2 text-sm text-muted-foreground">
+              <CheckCircle2 className="w-4 h-4 text-primary" /> Aperçu en direct
+            </div>
+            <iframe ref={iframeRef} title="Aperçu de l’affiche" src="/promo-fiche.html"
+              className="w-full bg-[#e7edf4]" style={{ height: '760px', border: 'none' }} />
           </div>
-          <iframe
-            ref={iframeRef}
-            title="Éditeur d'affiche promo"
-            src="/promo-fiche.html"
-            className="w-full"
-            style={{ height: '1100px', border: 'none' }}
-          />
+          {!bridgeReady && (
+            <p className="mt-2 text-xs text-muted-foreground flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> Chargement de l’aperçu…</p>
+          )}
         </div>
       </main>
     </div>
