@@ -17,6 +17,7 @@ import History from '@/pages/History';
 import CatagriEditor from '@/pages/CatagriEditor';
 import Presentation from '@/pages/Presentation';
 import Users from '@/pages/Users';
+import FicheProduit from '@/pages/FicheProduit';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin } = useAuth();
@@ -51,6 +52,7 @@ const AuthenticatedApp = () => {
       <Route element={<ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
         <Route path="/" element={<Home />} />
         <Route path="/presentation" element={<Presentation />} />
+        <Route path="/fiche-produit" element={<FicheProduit />} />
         <Route path="/users" element={<Users />} />
         <Route path="/catalog/:batchId" element={<CatalogView />} />
         <Route path="/history" element={<History />} />

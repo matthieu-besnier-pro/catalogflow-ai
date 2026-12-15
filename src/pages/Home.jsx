@@ -50,6 +50,12 @@ export default function Home() {
               Présentation
             </button>
             <button
+              onClick={() => navigate('/fiche-produit')}
+              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+            >
+              Fiche produit
+            </button>
+            <button
               onClick={() => navigate('/history')}
               className="text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
