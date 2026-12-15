@@ -10,10 +10,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
-import { ArrowLeft, Loader2, ShieldCheck, User as UserIcon, Mail, Lock, Users as UsersIcon, UserPlus, Send, RefreshCw } from "lucide-react";
+import { ArrowLeft, Loader2, ShieldCheck, User as UserIcon, Mail, Lock, Users as UsersIcon, UserPlus, Send, RefreshCw, Store, Zap, Search as SearchIcon } from "lucide-react";
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { motion } from 'framer-motion';
+
+const FILIALES = [
+  'Gonnin Duris', 'Agri Montauban', 'Agri Santerre', 'Aprolia', 'Migaud', 'Sicloe', 'Socoteam'
+];
 
 function initials(name, email) {
   const base = (name || email || '?').trim();
@@ -72,6 +76,43 @@ export default function Users() {
     queryKey: ['users'],
     queryFn: () => base44.functions.invoke('manageAppUsers', { action: 'list' }).then(r => r.data.users || [])
   });
+
+  // Profils (filiales attribuées + consommation IA)
+  const { data: profiles = [] } = useQuery({
+    queryKey: ['userProfiles'],
+    queryFn: () => base44.entities.UserProfile.list('-updated_date', 500),
+    enabled: isAdmin
+  });
+  const profByEmail = React.useMemo(() => {
+    const m = {};
+    for (const p of profiles) if (p.user_email) m[p.user_email.toLowerCase()] = p;
+    return m;
+  }, [profiles]);
+
+  const [savingFiliale, setSavingFiliale] = useState(null);
+  const toggleFiliale = async (email, filiale) => {
+    const key = (email || '').toLowerCase();
+    if (!key) return;
+    setSavingFiliale(key + filiale);
+    try {
+      const prof = profByEmail[key];
+      const cur = prof?.filiales || [];
+      const next = cur.includes(filiale) ? cur.filter(f => f !== filiale) : [...cur, filiale];
+      if (prof) await base44.entities.UserProfile.update(prof.id, { filiales: next });
+      else await base44.entities.UserProfile.create({ user_email: key, filiales: next, ai_searches: 0, ai_tokens: 0 });
+      queryClient.invalidateQueries({ queryKey: ['userProfiles'] });
+    } catch (err) {
+      toast({ title: 'Attribution impossible', description: err?.message || 'Réessayez.', variant: 'destructive' });
+    } finally {
+      setSavingFiliale(null);
+    }
+  };
+
+  const totals = profiles.reduce((acc, p) => ({
+    searches: acc.searches + (p.ai_searches || 0),
+    tokens: acc.tokens + (p.ai_tokens || 0)
+  }), { searches: 0, tokens: 0 });
+  const fmt = (n) => (n || 0).toLocaleString('fr-FR');
 
   const changeRole = async (u, nextRole) => {
     if (u.role === nextRole) return;
@@ -132,6 +173,26 @@ export default function Users() {
               : "Vous consultez la liste des membres. Seuls les administrateurs peuvent modifier les rôles."}
           </p>
         </div>
+
+        {/* Consommation IA globale */}
+        {isAdmin && !isLoading && !isError && (
+          <div className="mb-6 grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-border bg-card p-4 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center"><SearchIcon className="w-5 h-5" /></div>
+              <div>
+                <p className="text-2xl font-bold leading-none">{fmt(totals.searches)}</p>
+                <p className="text-xs text-muted-foreground mt-1">Recherches IA (Fiche produit)</p>
+              </div>
+            </div>
+            <div className="rounded-xl border border-border bg-card p-4 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center"><Zap className="w-5 h-5" /></div>
+              <div>
+                <p className="text-2xl font-bold leading-none">{fmt(totals.tokens)}</p>
+                <p className="text-xs text-muted-foreground mt-1">Tokens estimés consommés</p>
+              </div>
+            </div>
+          </div>
+        )}
 
         {isLoading ? (
           <div className="flex justify-center py-20">
@@ -224,6 +285,29 @@ export default function Users() {
                             )}
                           </Badge>
                         )}
+                      </div>
+                    </div>
+
+                    {/* Filiales attribuées + consommation IA */}
+                    <div className="mt-3 pt-3 border-t border-border flex flex-wrap items-center gap-x-4 gap-y-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <Store className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                        {FILIALES.map((f) => {
+                          const key = (u.email || '').toLowerCase();
+                          const on = (profByEmail[key]?.filiales || []).includes(f);
+                          const busy = savingFiliale === key + f;
+                          return (
+                            <button key={f} type="button" disabled={!isAdmin || busy}
+                              onClick={() => toggleFiliale(u.email, f)}
+                              className={`text-xs px-2 py-0.5 rounded-full border transition ${on ? 'bg-primary/10 text-primary border-primary/30' : 'bg-transparent text-muted-foreground border-border'} ${isAdmin ? 'hover:border-primary/50 cursor-pointer' : 'cursor-default'} disabled:opacity-50`}>
+                              {busy ? '…' : f}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="flex items-center gap-3 text-xs text-muted-foreground ml-auto shrink-0">
+                        <span className="flex items-center gap-1" title="Recherches IA"><SearchIcon className="w-3 h-3" /> {fmt(profByEmail[(u.email || '').toLowerCase()]?.ai_searches)}</span>
+                        <span className="flex items-center gap-1" title="Tokens estimés"><Zap className="w-3 h-3" /> {fmt(profByEmail[(u.email || '').toLowerCase()]?.ai_tokens)}</span>
                       </div>
                     </div>
                   </Card>

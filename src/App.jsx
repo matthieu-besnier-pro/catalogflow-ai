@@ -19,6 +19,13 @@ import Presentation from '@/pages/Presentation';
 import Users from '@/pages/Users';
 import FicheProduit from '@/pages/FicheProduit';
 
+// Réserve une route aux administrateurs ; un utilisateur standard est renvoyé vers la Fiche produit.
+const AdminOnly = ({ children }) => {
+  const { user } = useAuth();
+  if (user && user.role !== 'admin') return <Navigate to="/fiche-produit" replace />;
+  return children;
+};
+
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin } = useAuth();
 
@@ -50,13 +57,15 @@ const AuthenticatedApp = () => {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route element={<ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
-        <Route path="/" element={<Home />} />
-        <Route path="/presentation" element={<Presentation />} />
+        {/* Ouvert à tous les comptes connectés */}
         <Route path="/fiche-produit" element={<FicheProduit />} />
-        <Route path="/users" element={<Users />} />
-        <Route path="/catalog/:batchId" element={<CatalogView />} />
-        <Route path="/history" element={<History />} />
-        <Route path="/catagri" element={<CatagriEditor />} />
+        {/* Réservé aux administrateurs : les utilisateurs standard n'ont accès qu'à la Fiche produit */}
+        <Route path="/" element={<AdminOnly><Home /></AdminOnly>} />
+        <Route path="/presentation" element={<AdminOnly><Presentation /></AdminOnly>} />
+        <Route path="/users" element={<AdminOnly><Users /></AdminOnly>} />
+        <Route path="/catalog/:batchId" element={<AdminOnly><CatalogView /></AdminOnly>} />
+        <Route path="/history" element={<AdminOnly><History /></AdminOnly>} />
+        <Route path="/catagri" element={<AdminOnly><CatagriEditor /></AdminOnly>} />
       </Route>
       <Route path="*" element={<PageNotFound />} />
     </Routes>

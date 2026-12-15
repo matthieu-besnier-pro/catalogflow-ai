@@ -104,11 +104,7 @@ Deno.serve(async (req) => {
     const baseQuery = [marqueIn, ref].filter(Boolean).join(' ');
     const cutoutQuery = `${baseQuery} png fond blanc détouré produit`;
 
-    const [enrichment, ddgUrls] = await Promise.all([
-      base44.asServiceRole.integrations.Core.InvokeLLM({
-        model: 'gemini_3_1_pro',
-        add_context_from_internet: true,
-        prompt: `Tu es un expert en identification de produits commerciaux (secteur agricole / matériel).
+    const prompt = `Tu es un expert en identification de produits commerciaux (secteur agricole / matériel).
 Identifie précisément ce produit et renvoie des informations prêtes pour une fiche promo.
 
 - Référence : ${ref}
@@ -122,7 +118,13 @@ Renvoie :
 - categorie : catégorie produit
 - prix : prix public indicatif HT en nombre si tu le trouves de façon fiable, sinon null
 - photo_url : URL directe d'une image produit officielle. PRIORITÉ ABSOLUE à une image PNG détourée sur fond blanc/transparent (packshot officiel du fabricant). Sinon, une photo produit nette sur fond clair.
-- source_info : URL de la fiche produit trouvée`,
+- source_info : URL de la fiche produit trouvée`;
+
+    const [enrichment, ddgUrls] = await Promise.all([
+      base44.asServiceRole.integrations.Core.InvokeLLM({
+        model: 'gemini_3_1_pro',
+        add_context_from_internet: true,
+        prompt,
         response_json_schema: {
           type: 'object',
           properties: {
@@ -154,9 +156,31 @@ Renvoie :
 
     const photoDataUrl = photoUrl ? await toDataUrl(photoUrl) : null;
 
+    // ── Comptage de la consommation IA (tokens estimés + nb recherches) ──
+    // Estimation : ~1 token pour 4 caractères (prompt + réponse) + surcoût contexte internet.
+    const estTokens = Math.round((prompt.length + JSON.stringify(enrichment || {}).length) / 4) + 400;
+    try {
+      const email = (user.email || '').toLowerCase();
+      if (email) {
+        const existing = await base44.asServiceRole.entities.UserProfile.filter({ user_email: email });
+        if (existing && existing.length) {
+          const prof = existing[0];
+          await base44.asServiceRole.entities.UserProfile.update(prof.id, {
+            ai_searches: (prof.ai_searches || 0) + 1,
+            ai_tokens: (prof.ai_tokens || 0) + estTokens
+          });
+        } else {
+          await base44.asServiceRole.entities.UserProfile.create({
+            user_email: email, filiales: [], ai_searches: 1, ai_tokens: estTokens
+          });
+        }
+      }
+    } catch (_) { /* le comptage ne doit jamais bloquer la recherche */ }
+
     return Response.json({
       success: true,
       reference: ref,
+      tokensEstimated: estTokens,
       marque: enrichment.marque || marqueIn || '',
       designation: enrichment.designation || '',
       caracteristiques: enrichment.caracteristiques || '',

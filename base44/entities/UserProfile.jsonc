@@ -1,0 +1,24 @@
+{
+  "name": "UserProfile",
+  "type": "object",
+  "properties": {
+    "user_email": {
+      "type": "string",
+      "description": "E-mail de l'utilisateur (identifiant)"
+    },
+    "filiales": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Filiales attribuées à l'utilisateur pour la Fiche produit"
+    },
+    "ai_searches": {
+      "type": "number",
+      "description": "Nombre de recherches IA effectuées"
+    },
+    "ai_tokens": {
+      "type": "number",
+      "description": "Tokens IA estimés consommés"
+    }
+  },
+  "required": ["user_email"]
+}

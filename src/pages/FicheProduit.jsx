@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
+import { useAuth } from '@/lib/AuthContext';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,9 +22,38 @@ const EMPTY = {
 
 export default function FicheProduit() {
   const navigate = useNavigate();
+  const { user, logout } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const iframeRef = useRef(null);
   const pending = useRef({});
   const [bridgeReady, setBridgeReady] = useState(false);
+
+  // Filiales autorisées pour cet utilisateur (toutes pour un admin)
+  const [allowed, setAllowed] = useState(null); // null = en cours de chargement ; [] = aucune
+
+  useEffect(() => {
+    let cancel = false;
+    (async () => {
+      if (isAdmin) { setAllowed(FILIALES.map((_, i) => i)); return; }
+      try {
+        const email = (user?.email || '').toLowerCase();
+        const profs = email ? await base44.entities.UserProfile.filter({ user_email: email }) : [];
+        const names = (profs[0]?.filiales) || [];
+        const idx = FILIALES.map((f, i) => names.includes(f) ? i : -1).filter(i => i >= 0);
+        if (!cancel) setAllowed(idx);
+      } catch {
+        if (!cancel) setAllowed([]);
+      }
+    })();
+    return () => { cancel = true; };
+  }, [isAdmin, user]);
+
+  // Cale la filiale courante sur la première filiale autorisée
+  useEffect(() => {
+    if (allowed && allowed.length && !allowed.includes(formRef.current.filiale)) {
+      setForm((f) => { const nf = { ...f, filiale: allowed[0] }; return nf; });
+    }
+  }, [allowed]);
 
   const [form, setForm] = useState(EMPTY);
   const formRef = useRef(form);
@@ -216,9 +246,12 @@ export default function FicheProduit() {
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b border-border bg-card/80 backdrop-blur-sm sticky top-0 z-10">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate('/')}><ArrowLeft className="w-4 h-4" /></Button>
-          <h1 className="font-bold text-lg flex items-center gap-2"><FileText className="w-5 h-5 text-primary" /> Créer une affiche promo</h1>
+        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            {isAdmin && <Button variant="ghost" size="icon" onClick={() => navigate('/')}><ArrowLeft className="w-4 h-4" /></Button>}
+            <h1 className="font-bold text-lg flex items-center gap-2"><FileText className="w-5 h-5 text-primary" /> Créer une affiche promo</h1>
+          </div>
+          <button onClick={() => logout()} className="text-sm text-muted-foreground hover:text-foreground transition-colors">Se déconnecter</button>
         </div>
       </header>
 
@@ -236,10 +269,16 @@ export default function FicheProduit() {
             <select
               value={form.filiale}
               onChange={(e) => updateField({ filiale: Number(e.target.value) })}
-              className="w-full h-12 rounded-lg border border-input bg-transparent px-3 text-base shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              disabled={!allowed || allowed.length === 0}
+              className="w-full h-12 rounded-lg border border-input bg-transparent px-3 text-base shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer disabled:opacity-60"
             >
-              {FILIALES.map((f, i) => <option key={f} value={i}>{f}</option>)}
+              {(allowed || []).map((i) => <option key={FILIALES[i]} value={i}>{FILIALES[i]}</option>)}
             </select>
+            {allowed && allowed.length === 0 && (
+              <p className="mt-2 text-xs text-amber-600">
+                Aucune filiale ne vous est attribuée. Demandez à un administrateur de vous en attribuer dans « Utilisateurs ».
+              </p>
+            )}
           </section>
 
           {/* Étape 2 : produit */}
@@ -257,7 +296,7 @@ export default function FicheProduit() {
                 <Label htmlFor="four" className="text-sm">Fournisseur / marque <span className="text-muted-foreground font-normal">(conseillé)</span></Label>
                 <Input id="four" placeholder="ex : GYS" value={fournisseur} onChange={e => setFournisseur(e.target.value)} className="h-12 text-base" />
               </div>
-              <Button type="submit" className="w-full h-12 text-base gap-2" disabled={loading || !bridgeReady}>
+              <Button type="submit" className="w-full h-12 text-base gap-2" disabled={loading || !bridgeReady || (allowed && allowed.length === 0)}>
                 {loading ? <><Loader2 className="w-5 h-5 animate-spin" /> Recherche…</> : <><Search className="w-5 h-5" /> Trouver le produit</>}
               </Button>
 
