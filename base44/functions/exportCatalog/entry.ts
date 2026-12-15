@@ -17,22 +17,36 @@ Deno.serve(async (req) => {
     const batch = batchArr[0];
     if (!batch) return Response.json({ error: 'Batch non trouvé' }, { status: 404 });
 
-    // Download images in parallel (max 10 at a time)
-    const imageResults = [];
-    const chunkSize = 10;
+    // Télécharge les images avec fort parallélisme + budget de temps global,
+    // pour ne jamais dépasser la limite d'exécution de la fonction sur de gros lots.
+    const extMap = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif' };
+    const chunkSize = 25;          // beaucoup plus que 10 → bien moins de paliers
+    const PER_IMG_TIMEOUT = 8000;  // timeout par image
+    const GLOBAL_DEADLINE = Date.now() + 25000; // budget global (< limite d'exécution fonction)
+
+    const imageResults = new Array(products.length);
     for (let i = 0; i < products.length; i += chunkSize) {
+      // Plus de temps : on renvoie ce qu'on a, le reste sera sans image
+      if (Date.now() > GLOBAL_DEADLINE) {
+        for (let j = i; j < products.length; j++) {
+          imageResults[j] = { product: products[j], idx: j, buffer: null, ext: null };
+        }
+        break;
+      }
       const chunk = products.slice(i, i + chunkSize);
       const chunkResults = await Promise.all(chunk.map(async (p, idx) => {
         const globalIdx = i + idx;
         if (!p.photo_url) return { product: p, idx: globalIdx, buffer: null, ext: null };
+        // Agrizone sert ses images en avif via ?f=avif → on prend le format natif (png/jpg)
+        let fetchUrl = p.photo_url;
+        if (fetchUrl.includes('images.agrizone.net')) fetchUrl = fetchUrl.split('?')[0];
         try {
-          const res = await fetch(p.photo_url, {
+          const res = await fetch(fetchUrl, {
             headers: { 'User-Agent': 'Mozilla/5.0' },
-            signal: AbortSignal.timeout(10000)
+            signal: AbortSignal.timeout(PER_IMG_TIMEOUT)
           });
           if (!res.ok) return { product: p, idx: globalIdx, buffer: null, ext: null };
           const ct = (res.headers.get('content-type') || '').split(';')[0].trim();
-          const extMap = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
           const ext = extMap[ct] || 'jpg';
           const buffer = await res.arrayBuffer();
           return { product: p, idx: globalIdx, buffer, ext };
@@ -40,7 +54,7 @@ Deno.serve(async (req) => {
           return { product: p, idx: globalIdx, buffer: null, ext: null };
         }
       }));
-      imageResults.push(...chunkResults);
+      for (const r of chunkResults) imageResults[r.idx] = r;
     }
 
     // Helper: escape XML
