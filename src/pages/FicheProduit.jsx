@@ -80,6 +80,18 @@ export default function FicheProduit() {
     const onMsg = (e) => {
       const m = e.data || {};
       if (m.type === 'bridgeReady') { setBridgeReady(true); return; }
+      // Clic sur la photo de l'affiche → ouvre le sélecteur
+      if (m.type === 'requestPhoto') { setPhotoOpen(true); return; }
+      // Texte modifié directement sur l'affiche → on synchronise le panneau (sans renvoyer, pour éviter une boucle)
+      if (m.type === 'fieldEdited') {
+        const MAP = {
+          t1: 'banner1', t2: 'banner2', dates: 'dates', brand: 'brand',
+          title: 'title', spec: 'spec', old: 'old', price: 'price', ref: 'ref'
+        };
+        const key = MAP[m.field];
+        if (key) setForm((prev) => ({ ...prev, [key]: m.value }));
+        return;
+      }
       if (m.type === 'filled' && pending.current.filled) { pending.current.filled(m); pending.current.filled = null; }
       if (m.type === 'png' && pending.current.png) { pending.current.png(m); pending.current.png = null; }
     };
@@ -520,7 +532,10 @@ export default function FicheProduit() {
         <div className="lg:sticky lg:top-24">
           <div className="bg-card rounded-2xl border border-border overflow-hidden">
             <div className="px-4 py-2.5 border-b border-border flex items-center gap-2 text-sm text-muted-foreground">
-              <CheckCircle2 className="w-4 h-4 text-primary" /> Aperçu en direct
+              <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
+              <span className="truncate">
+                <strong className="text-foreground">Cliquez directement sur l’affiche</strong> pour corriger un texte — ou sur la photo pour la changer.
+              </span>
             </div>
             <iframe ref={iframeRef} title="Aperçu de l’affiche" src="/promo-fiche.html"
               className="w-full bg-[#e7edf4]" style={{ height: '760px', border: 'none' }} />
