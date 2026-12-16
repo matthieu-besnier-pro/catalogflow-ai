@@ -11,6 +11,7 @@ import {
   CheckCircle2, Percent, Layers, ChevronDown, FileText, Database, Sparkles
 } from "lucide-react";
 import PhotoPicker from "@/components/fiche/PhotoPicker";
+import { useEffectiveUser } from "@/lib/ViewAsContext";
 
 const FILIALES = [
   'Gonnin Duris', 'Agri Montauban', 'Agri Santerre', 'Aprolia', 'Migaud', 'Sicloe', 'Socoteam'
@@ -24,7 +25,9 @@ const EMPTY = {
 
 export default function FicheProduit() {
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { logout } = useAuth();
+  // En mode « Voir en tant que », on applique le rôle et les filiales de l'utilisateur simulé
+  const { user, isSimulating } = useEffectiveUser();
   const isAdmin = user?.role === 'admin';
   const iframeRef = useRef(null);
   const pending = useRef({});
@@ -293,7 +296,9 @@ export default function FicheProduit() {
             {isAdmin && <Button variant="ghost" size="icon" onClick={() => navigate('/')}><ArrowLeft className="w-4 h-4" /></Button>}
             <h1 className="font-bold text-lg flex items-center gap-2"><FileText className="w-5 h-5 text-primary" /> Créer une affiche promo</h1>
           </div>
-          <button onClick={() => logout()} className="text-sm text-muted-foreground hover:text-foreground transition-colors">Se déconnecter</button>
+          {!isSimulating && (
+            <button onClick={() => logout()} className="text-sm text-muted-foreground hover:text-foreground transition-colors">Se déconnecter</button>
+          )}
         </div>
       </header>
 

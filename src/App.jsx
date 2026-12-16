@@ -10,6 +10,8 @@ import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { Navigate } from 'react-router-dom';
 import InvitePage, { INVITE_KEY } from '@/pages/InvitePage';
+import { ViewAsProvider, useEffectiveUser } from '@/lib/ViewAsContext';
+import ViewAsBanner from '@/components/ViewAsBanner';
 import Login from '@/pages/Login';
 import Register from '@/pages/Register';
 import ForgotPassword from '@/pages/ForgotPassword';
@@ -43,7 +45,9 @@ const InviteRedeemer = () => {
 
 // Réserve une route aux administrateurs ; un utilisateur standard est renvoyé vers la Fiche produit.
 const AdminOnly = ({ children }) => {
-  const { user } = useAuth();
+  // On se base sur l'utilisateur « effectif » : en mode « Voir en tant que »,
+  // l'admin est restreint exactement comme l'utilisateur simulé.
+  const { user } = useEffectiveUser();
   if (user && user.role !== 'admin') return <Navigate to="/fiche-produit" replace />;
   return children;
 };
@@ -75,6 +79,7 @@ const AuthenticatedApp = () => {
   return (
     <>
     <InviteRedeemer />
+    <ViewAsBanner />
     <Routes>
       <Route path="/invite" element={<InvitePage />} />
       <Route path="/login" element={<Login />} />
@@ -104,12 +109,14 @@ function App() {
 
   return (
     <AuthProvider>
-      <QueryClientProvider client={queryClientInstance}>
-        <Router>
-          <AuthenticatedApp />
-        </Router>
-        <Toaster />
-      </QueryClientProvider>
+      <ViewAsProvider>
+        <QueryClientProvider client={queryClientInstance}>
+          <Router>
+            <AuthenticatedApp />
+          </Router>
+          <Toaster />
+        </QueryClientProvider>
+      </ViewAsProvider>
     </AuthProvider>
   )
 }

@@ -4,6 +4,7 @@ import { base44 } from '@/api/base44Client';
 import { appParams } from '@/lib/app-params';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/AuthContext';
+import { useViewAs } from '@/lib/ViewAsContext';
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
-import { ArrowLeft, Loader2, ShieldCheck, User as UserIcon, Mail, Lock, Users as UsersIcon, UserPlus, Send, RefreshCw, Store, Zap, Search as SearchIcon, Link2, Copy, Check } from "lucide-react";
+import { ArrowLeft, Loader2, ShieldCheck, User as UserIcon, Mail, Lock, Users as UsersIcon, UserPlus, Send, RefreshCw, Store, Zap, Search as SearchIcon, Link2, Copy, Check, Eye } from "lucide-react";
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { motion } from 'framer-motion';
@@ -31,6 +32,7 @@ export default function Users() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user: currentUser } = useAuth();
+  const { setViewAs } = useViewAs();
   const isAdmin = currentUser?.role === 'admin';
   const [savingId, setSavingId] = useState(null);
 
@@ -306,6 +308,21 @@ export default function Users() {
                           )}
                         </div>
                       </div>
+
+                      {/* Voir en tant que */}
+                      {isAdmin && !isSelf && (
+                        <Button
+                          variant="outline" size="sm"
+                          className="shrink-0 h-9 gap-1.5 text-xs"
+                          title={`Voir l'application comme ${u.full_name || u.email}`}
+                          onClick={() => {
+                            setViewAs({ email: u.email, full_name: u.full_name, role: u.role || 'user' });
+                            navigate('/fiche-produit');
+                          }}
+                        >
+                          <Eye className="w-3.5 h-3.5" /> Voir en tant que
+                        </Button>
+                      )}
 
                       {/* Rôle */}
                       <div className="shrink-0">
