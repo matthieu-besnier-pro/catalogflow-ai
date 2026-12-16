@@ -283,26 +283,6 @@ export default function Users() {
           </div>
         )}
 
-        {/* Consommation IA globale */}
-        {isAdmin && !isLoading && !isError && (
-          <div className="mb-6 grid grid-cols-2 gap-3">
-            <div className="rounded-xl border border-border bg-card p-4 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center"><SearchIcon className="w-5 h-5" /></div>
-              <div>
-                <p className="text-2xl font-bold leading-none">{fmt(totals.searches)}</p>
-                <p className="text-xs text-muted-foreground mt-1">Recherches IA (Fiche produit)</p>
-              </div>
-            </div>
-            <div className="rounded-xl border border-border bg-card p-4 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center"><Zap className="w-5 h-5" /></div>
-              <div>
-                <p className="text-2xl font-bold leading-none">{fmt(totals.tokens)}</p>
-                <p className="text-xs text-muted-foreground mt-1">Tokens estimés consommés</p>
-              </div>
-            </div>
-          </div>
-        )}
-
         {isLoading ? (
           <div className="flex justify-center py-20">
             <Loader2 className="w-6 h-6 animate-spin text-primary" />
