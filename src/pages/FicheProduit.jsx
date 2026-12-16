@@ -251,47 +251,116 @@ export default function FicheProduit() {
   const [bulkTotal, setBulkTotal] = useState(0);
   const [bulkCurrent, setBulkCurrent] = useState('');
   const [bulkLog, setBulkLog] = useState([]);
+  const [bulkItems, setBulkItems] = useState([]);   // { ref, title, data, preview, ok }
+  const [activeIdx, setActiveIdx] = useState(null); // affiche en cours de relecture
 
   const parseBulkLines = (txt) => txt.split('\n').map(l => l.trim()).filter(Boolean).map(line => {
     const p = line.split(/[;\t]/).map(s => s.trim());
     return { reference: p[0], fournisseur: p[1] || fournisseur.trim(), old: p[2] || '', price: p[3] || '' };
   }).filter(r => r.reference);
 
-  const handleBulk = async () => {
+  const fileNameFor = (ref) =>
+    `Promo_${FILIALES[formRef.current.filiale].replaceAll(' ', '_')}_${String(ref || 'affiche').replace(/[^a-z0-9]/gi, '_')}.png`;
+
+  // Prépare TOUTES les affiches (sans les télécharger) pour pouvoir les relire et les corriger
+  const handleBulkPrepare = async () => {
     const lines = parseBulkLines(bulkText);
     if (lines.length === 0) { setError('Ajoutez au moins une ligne (référence).'); return; }
     setError(''); setBulkRunning(true); setBulkTotal(lines.length); setBulkDone(0); setBulkLog([]);
+    setBulkItems([]); setActiveIdx(null);
+
+    const items = [];
     for (let i = 0; i < lines.length; i++) {
       const { reference: ref, fournisseur: four, old, price } = lines[i];
       setBulkCurrent(ref); startProgress();
       try {
         const data = await searchOne(ref, four);
         if (data?.error) throw new Error(data.error);
-        const nf = {
+        const itemForm = {
           ...formRef.current, brand: data.marque || four || '', ref,
           title: data.designation || '', spec: data.caracteristiques || '',
           old: old || (data.prix != null ? String(data.prix) : ''), price: price || '',
           photoDataUrl: data.photoDataUrl || ''
         };
-        pushToIframe(nf, true);
+        pushToIframe(itemForm, true);
         await waitFor('filled');
-        setStage('Génération du PNG…');
+        setStage('Création de l’aperçu…');
         post({ type: 'exportPng', name: ref });
         const png = await waitFor('png');
-        if (png?.dataUrl) {
-          const safe = ref.replace(/[^a-z0-9]/gi, '_');
-          downloadDataUrl(png.dataUrl, `Promo_${FILIALES[formRef.current.filiale].replaceAll(' ', '_')}_${safe}.png`);
-          setBulkLog(l => [...l, { ref, ok: true, title: data.designation }]);
-        } else {
-          setBulkLog(l => [...l, { ref, ok: false, title: 'Export indisponible' }]);
-        }
+        items.push({ ref, title: data.designation || '', data: itemForm, preview: png?.dataUrl || '', ok: true });
+        setBulkLog(l => [...l, { ref, ok: true, title: data.designation }]);
       } catch (err) {
+        items.push({ ref, title: err?.message || 'Échec', data: null, preview: '', ok: false });
         setBulkLog(l => [...l, { ref, ok: false, title: err?.message || 'Échec' }]);
       }
+      setBulkItems([...items]);
       setBulkDone(i + 1);
-      await new Promise(r => setTimeout(r, 350));
+      await new Promise(r => setTimeout(r, 250));
     }
     clearInterval(progressTimer.current); setStage(''); setBulkCurrent(''); setBulkRunning(false);
+
+    // Affiche la première réussie pour relecture
+    const first = items.findIndex(x => x.ok && x.data);
+    if (first >= 0) { setForm(items[first].data); pushToIframe(items[first].data, true); setActiveIdx(first); }
+  };
+
+  // Mémorise les modifications de l'affiche en cours (données + vignette)
+  const captureActive = async () => {
+    if (activeIdx == null) return;
+    post({ type: 'exportPng', name: 'apercu' });
+    const png = await waitFor('png');
+    const snapshot = formRef.current;
+    setBulkItems((prev) => prev.map((it, i) =>
+      i === activeIdx ? { ...it, data: snapshot, title: snapshot.title, preview: png?.dataUrl || it.preview } : it
+    ));
+  };
+
+  const selectItem = async (i) => {
+    if (i === activeIdx || bulkRunning) return;
+    const target = bulkItems[i];
+    if (!target?.data) return;
+    if (activeIdx != null) await captureActive();
+    setForm(target.data);
+    pushToIframe(target.data, true);
+    setActiveIdx(i);
+  };
+
+  const downloadOne = async (i) => {
+    const it = bulkItems[i];
+    if (!it?.data) return;
+    const isActive = i === activeIdx;
+    // Si ce n'est pas l'affiche affichée, on la charge d'abord ; sinon on exporte le rendu en cours
+    if (!isActive) {
+      pushToIframe(it.data, true);
+      await waitFor('filled');
+    }
+    post({ type: 'exportPng', name: it.ref });
+    const png = await waitFor('png');
+    if (png?.dataUrl) downloadDataUrl(png.dataUrl, fileNameFor(it.ref));
+    // remet l'affiche en cours de relecture
+    if (!isActive && activeIdx != null && bulkItems[activeIdx]?.data) {
+      pushToIframe(bulkItems[activeIdx].data, true);
+    }
+  };
+
+  const downloadAll = async () => {
+    if (activeIdx != null) await captureActive();
+    const list = bulkItems.filter(x => x.ok && x.data);
+    if (!list.length) return;
+    setBulkRunning(true); setBulkTotal(list.length); setBulkDone(0);
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      setBulkCurrent(it.ref); setStage('Téléchargement…');
+      pushToIframe(it.data, true);
+      await waitFor('filled');
+      post({ type: 'exportPng', name: it.ref });
+      const png = await waitFor('png');
+      if (png?.dataUrl) downloadDataUrl(png.dataUrl, fileNameFor(it.ref));
+      setBulkDone(i + 1);
+      await new Promise(r => setTimeout(r, 250));
+    }
+    setStage(''); setBulkCurrent(''); setBulkRunning(false);
+    if (activeIdx != null && bulkItems[activeIdx]?.data) pushToIframe(bulkItems[activeIdx].data, true);
   };
 
   const stepNum = (n, done) => (
@@ -534,10 +603,10 @@ export default function FicheProduit() {
                 placeholder={"GYS 031432 ; GYS ; 440 ; 374\n7000550FR ; Kramp ; 120 ; 99\n963435 ; Amazone"}
               />
 
-              <Button onClick={handleBulk} disabled={bulkRunning || !bridgeReady} className="w-full h-12 text-base gap-2">
+              <Button onClick={handleBulkPrepare} disabled={bulkRunning || !bridgeReady} className="w-full h-12 text-base gap-2">
                 {bulkRunning
-                  ? <><Loader2 className="w-5 h-5 animate-spin" /> Génération {bulkDone}/{bulkTotal}…</>
-                  : <><Download className="w-5 h-5" /> Générer les affiches</>}
+                  ? <><Loader2 className="w-5 h-5 animate-spin" /> {bulkDone}/{bulkTotal}…</>
+                  : <><Layers className="w-5 h-5" /> Préparer les affiches</>}
               </Button>
 
               {bulkRunning && (
@@ -552,15 +621,81 @@ export default function FicheProduit() {
                 </div>
               )}
 
-              {bulkLog.length > 0 && (
-                <div className="rounded-lg border border-border divide-y divide-border max-h-60 overflow-auto text-xs">
-                  {bulkLog.map((l, i) => (
-                    <div key={i} className="flex items-center gap-2 px-3 py-2">
-                      <span className={l.ok ? 'text-emerald-600' : 'text-amber-600'}>{l.ok ? '✓' : '⚠'}</span>
-                      <span className="font-mono text-muted-foreground shrink-0">{l.ref}</span>
-                      <span className="truncate text-muted-foreground">{l.title}</span>
+              {/* Affiches préparées : cliquer pour relire / corriger */}
+              {bulkItems.length > 0 && (
+                <div className="space-y-3 pt-1">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-semibold">
+                      {bulkItems.filter(i => i.ok).length} affiche{bulkItems.filter(i => i.ok).length > 1 ? 's' : ''} prête{bulkItems.filter(i => i.ok).length > 1 ? 's' : ''}
+                    </p>
+                    <span className="text-xs text-muted-foreground">Cliquez pour corriger</span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 max-h-72 overflow-auto p-0.5">
+                    {bulkItems.map((it, i) => (
+                      <button
+                        key={`${it.ref}-${i}`}
+                        type="button"
+                        onClick={() => selectItem(i)}
+                        disabled={!it.ok || bulkRunning}
+                        title={it.ok ? `${it.ref} — ${it.title}` : `${it.ref} — ${it.title}`}
+                        className={`relative rounded-lg border-2 overflow-hidden bg-white transition text-left disabled:opacity-60 disabled:cursor-not-allowed ${
+                          i === activeIdx ? 'border-primary ring-2 ring-primary/30' : 'border-border hover:border-primary/50'
+                        }`}
+                      >
+                        <div className="aspect-[210/297] bg-slate-50 flex items-center justify-center">
+                          {it.preview
+                            ? <img src={it.preview} alt="" className="w-full h-full object-contain" />
+                            : <span className="text-[10px] text-muted-foreground px-1 text-center">{it.ok ? '—' : 'Échec'}</span>}
+                        </div>
+                        <div className="px-1.5 py-1 border-t border-border">
+                          <p className="font-mono text-[10px] text-primary truncate">{it.ref}</p>
+                          <p className="text-[10px] text-muted-foreground truncate">{it.title || '—'}</p>
+                        </div>
+                        {i === activeIdx && (
+                          <span className="absolute top-1 right-1 bg-primary text-primary-foreground text-[9px] px-1 rounded">en cours</span>
+                        )}
+                        {!it.ok && <span className="absolute top-1 left-1 text-amber-600 text-[11px]">⚠</span>}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Éditeur rapide de l'affiche sélectionnée */}
+                  {activeIdx != null && bulkItems[activeIdx]?.ok && (
+                    <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-3">
+                      <p className="text-xs text-muted-foreground">
+                        Vous corrigez <strong className="text-foreground font-mono">{bulkItems[activeIdx].ref}</strong> —
+                        cliquez directement sur l’affiche à droite, ou ajustez les prix ici.
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <Label htmlFor="b-old" className="text-xs">Prix initial (€)</Label>
+                          <Input id="b-old" inputMode="decimal" value={form.old} onChange={e => updateField({ old: e.target.value })} className="h-10" />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor="b-price" className="text-xs font-semibold text-primary">Prix promo (€)</Label>
+                          <Input id="b-price" inputMode="decimal" value={form.price} onChange={e => updateField({ price: e.target.value })} className="h-10 border-primary/40" />
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        {discount != null
+                          ? <span className="text-xs font-bold text-emerald-600">Remise −{discount} %</span>
+                          : <span className="text-[11px] text-muted-foreground">Prix promo &lt; prix initial</span>}
+                        <div className="flex gap-2">
+                          <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => setPhotoOpen(true)}>
+                            <ImageIcon className="w-3.5 h-3.5" /> Photo
+                          </Button>
+                          <Button type="button" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => downloadOne(activeIdx)}>
+                            <Download className="w-3.5 h-3.5" /> Cette affiche
+                          </Button>
+                        </div>
+                      </div>
                     </div>
-                  ))}
+                  )}
+
+                  <Button onClick={downloadAll} disabled={bulkRunning || !bulkItems.some(i => i.ok)} variant="secondary" className="w-full h-12 text-base gap-2">
+                    <Download className="w-5 h-5" /> Tout télécharger ({bulkItems.filter(i => i.ok).length})
+                  </Button>
                 </div>
               )}
             </section>
