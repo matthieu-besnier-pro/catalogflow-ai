@@ -83,7 +83,7 @@ export default function PhotoPicker({ open, onClose, reference, fournisseur, onP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const useRemote = async (imgUrl) => {
+  const applyRemote = async (imgUrl) => {
     setError(''); setPicking(imgUrl); setBusy(true);
     try {
       const res = await base44.functions.invoke('fetchImage', { url: imgUrl });
@@ -98,7 +98,7 @@ export default function PhotoPicker({ open, onClose, reference, fournisseur, onP
     }
   };
 
-  const useFile = async (file) => {
+  const applyFile = async (file) => {
     setError(''); setBusy(true);
     try {
       const dataUrl = await fileToDataUrl(file);
@@ -157,7 +157,7 @@ export default function PhotoPicker({ open, onClose, reference, fournisseur, onP
             ) : results.length > 0 ? (
               <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 max-h-[46vh] overflow-auto p-0.5">
                 {results.map((r) => (
-                  <button key={r.url} type="button" onClick={() => useRemote(r.url)} disabled={busy}
+                  <button key={r.url} type="button" onClick={() => applyRemote(r.url)} disabled={busy}
                     title={r.source || r.title}
                     className="relative aspect-square rounded-lg border border-border bg-white overflow-hidden hover:border-primary hover:ring-2 hover:ring-primary/30 transition disabled:opacity-50">
                     <img src={r.thumbnail} alt="" loading="lazy" className="w-full h-full object-contain p-1"
@@ -187,7 +187,7 @@ export default function PhotoPicker({ open, onClose, reference, fournisseur, onP
               <Label htmlFor="imgurl" className="text-sm">Adresse de l’image (clic droit sur une image → « Copier l’adresse de l’image »)</Label>
               <Input id="imgurl" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://…/photo.png" className="h-11 font-mono text-xs" />
             </div>
-            <Button className="h-11 gap-2" disabled={busy || !url.trim()} onClick={() => useRemote(url.trim())}>
+            <Button className="h-11 gap-2" disabled={busy || !url.trim()} onClick={() => applyRemote(url.trim())}>
               {busy ? <><Loader2 className="w-4 h-4 animate-spin" /> Chargement…</> : <><Check className="w-4 h-4" /> Utiliser cette image</>}
             </Button>
           </div>
@@ -198,7 +198,7 @@ export default function PhotoPicker({ open, onClose, reference, fournisseur, onP
           <div
             onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
             onDragLeave={() => setDragOver(false)}
-            onDrop={(e) => { e.preventDefault(); setDragOver(false); const f = e.dataTransfer.files?.[0]; if (f) useFile(f); }}
+            onDrop={(e) => { e.preventDefault(); setDragOver(false); const f = e.dataTransfer.files?.[0]; if (f) applyFile(f); }}
             onClick={() => fileRef.current?.click()}
             className={`border-2 border-dashed rounded-xl p-12 text-center cursor-pointer transition ${dragOver ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}
           >
@@ -212,7 +212,7 @@ export default function PhotoPicker({ open, onClose, reference, fournisseur, onP
               </>
             )}
             <input ref={fileRef} type="file" accept="image/*" className="hidden"
-              onChange={(e) => { const f = e.target.files?.[0]; if (f) useFile(f); e.target.value = ''; }} />
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) applyFile(f); e.target.value = ''; }} />
           </div>
         )}
       </DialogContent>
