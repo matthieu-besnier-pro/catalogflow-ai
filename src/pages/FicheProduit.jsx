@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   ArrowLeft, Loader2, Search, Store, Image as ImageIcon, Download, Printer,
-  CheckCircle2, Percent, Layers, ChevronDown, FileText, Database, Sparkles
+  CheckCircle2, Percent, Layers, FileText, Database, Sparkles
 } from "lucide-react";
 import PhotoPicker from "@/components/fiche/PhotoPicker";
 import { useEffectiveUser } from "@/lib/ViewAsContext";
@@ -244,7 +244,7 @@ export default function FicheProduit() {
   const canExport = discount != null;
 
   // ── Mode « plusieurs affiches » ─────────────────────────────
-  const [bulkOpen, setBulkOpen] = useState(false);
+  const [mainTab, setMainTab] = useState('single'); // 'single' | 'bulk'
   const [bulkText, setBulkText] = useState('');
   const [bulkRunning, setBulkRunning] = useState(false);
   const [bulkDone, setBulkDone] = useState(0);
@@ -319,7 +319,26 @@ export default function FicheProduit() {
         <div className="space-y-4">
           {error && <div className="p-3 rounded-lg bg-destructive/10 text-destructive text-sm">{error}</div>}
 
-          {/* Étape 1 : magasin */}
+          {/* Onglets : une affiche / plusieurs affiches */}
+          <div className="grid grid-cols-2 gap-1.5 bg-card rounded-2xl border border-border p-1.5">
+            {[
+              { id: 'single', label: 'Une affiche', icon: FileText },
+              { id: 'bulk', label: 'Plusieurs à la fois', icon: Layers },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setMainTab(t.id)}
+                className={`inline-flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition ${
+                  mainTab === t.id ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                }`}
+              >
+                <t.icon className="w-4 h-4" /> {t.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Étape 1 : magasin (commun aux deux modes) */}
           <section className="bg-card rounded-2xl border border-border p-5">
             <div className="flex items-center gap-3 mb-3">
               {stepNum(1)}
@@ -340,6 +359,7 @@ export default function FicheProduit() {
             )}
           </section>
 
+          {mainTab === 'single' && (<>
           {/* Étape 2 : produit */}
           <section className="bg-card rounded-2xl border border-border p-5">
             <div className="flex items-center gap-3 mb-3">
@@ -489,43 +509,62 @@ export default function FicheProduit() {
               <Button onClick={() => post({ type: 'print' })} disabled={!canExport} variant="secondary" className="h-12 gap-2"><Printer className="w-5 h-5" /> Imprimer / PDF</Button>
             </div>
           </section>
+          </>)}
 
-          {/* Mode plusieurs affiches (replié) */}
-          <section className="bg-card rounded-2xl border border-border">
-            <button onClick={() => setBulkOpen(o => !o)} className="w-full flex items-center justify-between p-4 text-sm font-medium">
-              <span className="flex items-center gap-2"><Layers className="w-4 h-4 text-muted-foreground" /> Plusieurs affiches à la fois</span>
-              <ChevronDown className={`w-4 h-4 transition ${bulkOpen ? 'rotate-180' : ''}`} />
-            </button>
-            {bulkOpen && (
-              <div className="px-4 pb-4 space-y-3">
-                <p className="text-xs text-muted-foreground">Une ligne par produit : <code className="bg-muted px-1 rounded">référence ; fournisseur ; prix initial ; prix promo</code>. Un PNG est téléchargé par ligne.</p>
-                <Textarea value={bulkText} onChange={e => setBulkText(e.target.value)} className="min-h-[120px] font-mono text-sm"
-                  placeholder={"GYS 031432 ; GYS ; 440 ; 374\n7000550FR ; Kramp ; 120 ; 99"} />
-                <Button onClick={handleBulk} disabled={bulkRunning || !bridgeReady} className="h-11 gap-2">
-                  {bulkRunning ? <><Loader2 className="w-4 h-4 animate-spin" /> {bulkDone}/{bulkTotal}…</> : <><Download className="w-4 h-4" /> Générer les affiches</>}
-                </Button>
-                {bulkRunning && (
-                  <div className="space-y-1">
-                    <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                      <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${bulkTotal ? Math.round((bulkDone / bulkTotal) * 100) : 0}%` }} />
-                    </div>
-                    <p className="text-xs text-muted-foreground truncate"><span className="font-mono">{bulkCurrent}</span> — {stage}</p>
-                  </div>
-                )}
-                {bulkLog.length > 0 && (
-                  <div className="rounded-lg border border-border divide-y divide-border max-h-44 overflow-auto text-xs">
-                    {bulkLog.map((l, i) => (
-                      <div key={i} className="flex items-center gap-2 px-3 py-1.5">
-                        <span className={l.ok ? 'text-emerald-600' : 'text-amber-600'}>{l.ok ? '✓' : '⚠'}</span>
-                        <span className="font-mono text-muted-foreground">{l.ref}</span>
-                        <span className="truncate text-muted-foreground">{l.title}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
+          {/* ── Onglet : plusieurs affiches à la fois ── */}
+          {mainTab === 'bulk' && (
+            <section className="bg-card rounded-2xl border border-border p-5 space-y-4">
+              <div className="flex items-center gap-3">
+                <span className="w-7 h-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0">
+                  <Layers className="w-4 h-4" />
+                </span>
+                <h2 className="font-semibold">Plusieurs affiches à la fois</h2>
               </div>
-            )}
-          </section>
+
+              <div className="rounded-lg bg-muted/40 border border-border p-3 text-xs text-muted-foreground space-y-1">
+                <p className="font-medium text-foreground">Une ligne par produit :</p>
+                <p><code className="bg-background px-1 rounded">référence ; fournisseur ; prix initial ; prix promo</code></p>
+                <p>Les prix sont facultatifs. Une affiche PNG est téléchargée par ligne, pour la filiale choisie ci-dessus.</p>
+              </div>
+
+              <Textarea
+                value={bulkText}
+                onChange={e => setBulkText(e.target.value)}
+                className="min-h-[180px] font-mono text-sm"
+                placeholder={"GYS 031432 ; GYS ; 440 ; 374\n7000550FR ; Kramp ; 120 ; 99\n963435 ; Amazone"}
+              />
+
+              <Button onClick={handleBulk} disabled={bulkRunning || !bridgeReady} className="w-full h-12 text-base gap-2">
+                {bulkRunning
+                  ? <><Loader2 className="w-5 h-5 animate-spin" /> Génération {bulkDone}/{bulkTotal}…</>
+                  : <><Download className="w-5 h-5" /> Générer les affiches</>}
+              </Button>
+
+              {bulkRunning && (
+                <div className="space-y-1.5">
+                  <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
+                    <div className="h-full rounded-full bg-primary transition-all duration-300" style={{ width: `${bulkTotal ? Math.round((bulkDone / bulkTotal) * 100) : 0}%` }} />
+                  </div>
+                  <p className="text-xs text-muted-foreground truncate flex items-center gap-1.5">
+                    <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                    <span className="font-mono">{bulkCurrent}</span> — {stage}
+                  </p>
+                </div>
+              )}
+
+              {bulkLog.length > 0 && (
+                <div className="rounded-lg border border-border divide-y divide-border max-h-60 overflow-auto text-xs">
+                  {bulkLog.map((l, i) => (
+                    <div key={i} className="flex items-center gap-2 px-3 py-2">
+                      <span className={l.ok ? 'text-emerald-600' : 'text-amber-600'}>{l.ok ? '✓' : '⚠'}</span>
+                      <span className="font-mono text-muted-foreground shrink-0">{l.ref}</span>
+                      <span className="truncate text-muted-foreground">{l.title}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
         </div>
 
         {/* Colonne droite : aperçu live */}
