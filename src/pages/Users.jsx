@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
-import { ArrowLeft, Loader2, ShieldCheck, User as UserIcon, Mail, Lock, Users as UsersIcon, UserPlus, Send, RefreshCw, Store, Zap, Search as SearchIcon, Link2, Copy, Check, Eye } from "lucide-react";
+import { ArrowLeft, Loader2, ShieldCheck, User as UserIcon, Mail, Lock, Users as UsersIcon, UserPlus, Send, RefreshCw, Store, Link2, Copy, Check, Eye, BarChart3 } from "lucide-react";
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { motion } from 'framer-motion';
@@ -151,12 +151,6 @@ export default function Users() {
     }
   };
 
-  const totals = profiles.reduce((acc, p) => ({
-    searches: acc.searches + (p.ai_searches || 0),
-    tokens: acc.tokens + (p.ai_tokens || 0)
-  }), { searches: 0, tokens: 0 });
-  const fmt = (n) => (n || 0).toLocaleString('fr-FR');
-
   const changeRole = async (u, nextRole) => {
     if (u.role === nextRole) return;
     setSavingId(u.id);
@@ -197,6 +191,12 @@ export default function Users() {
               </Badge>
             )}
             {isAdmin && (
+              <Button variant="outline" className="gap-2" onClick={() => navigate('/statistiques')}>
+                <BarChart3 className="w-4 h-4" />
+                Statistiques IA
+              </Button>
+            )}
+            {isAdmin && (
               <Button variant="outline" className="gap-2" onClick={openLinkDialog}>
                 <Link2 className="w-4 h-4" />
                 Lien d’invitation
@@ -222,26 +222,6 @@ export default function Users() {
               : "Vous consultez la liste des membres. Seuls les administrateurs peuvent modifier les rôles."}
           </p>
         </div>
-
-        {/* Consommation IA globale */}
-        {isAdmin && !isLoading && !isError && (
-          <div className="mb-6 grid grid-cols-2 gap-3">
-            <div className="rounded-xl border border-border bg-card p-4 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center"><SearchIcon className="w-5 h-5" /></div>
-              <div>
-                <p className="text-2xl font-bold leading-none">{fmt(totals.searches)}</p>
-                <p className="text-xs text-muted-foreground mt-1">Recherches IA (Fiche produit)</p>
-              </div>
-            </div>
-            <div className="rounded-xl border border-border bg-card p-4 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center"><Zap className="w-5 h-5" /></div>
-              <div>
-                <p className="text-2xl font-bold leading-none">{fmt(totals.tokens)}</p>
-                <p className="text-xs text-muted-foreground mt-1">Tokens estimés consommés</p>
-              </div>
-            </div>
-          </div>
-        )}
 
         {isLoading ? (
           <div className="flex justify-center py-20">
@@ -352,7 +332,7 @@ export default function Users() {
                       </div>
                     </div>
 
-                    {/* Filiales attribuées + consommation IA */}
+                    {/* Filiales attribuées */}
                     <div className="mt-3 pt-3 border-t border-border flex flex-wrap items-center gap-x-4 gap-y-2">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <Store className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
@@ -368,10 +348,6 @@ export default function Users() {
                             </button>
                           );
                         })}
-                      </div>
-                      <div className="flex items-center gap-3 text-xs text-muted-foreground ml-auto shrink-0">
-                        <span className="flex items-center gap-1" title="Recherches IA"><SearchIcon className="w-3 h-3" /> {fmt(profByEmail[(u.email || '').toLowerCase()]?.ai_searches)}</span>
-                        <span className="flex items-center gap-1" title="Tokens estimés"><Zap className="w-3 h-3" /> {fmt(profByEmail[(u.email || '').toLowerCase()]?.ai_tokens)}</span>
                       </div>
                     </div>
                   </Card>

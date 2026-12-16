@@ -22,6 +22,7 @@ import History from '@/pages/History';
 import CatagriEditor from '@/pages/CatagriEditor';
 import Presentation from '@/pages/Presentation';
 import Users from '@/pages/Users';
+import Statistiques from '@/pages/Statistiques';
 import FicheProduit from '@/pages/FicheProduit';
 import Referentiel from '@/pages/Referentiel';
 
@@ -93,6 +94,7 @@ const AuthenticatedApp = () => {
         <Route path="/" element={<AdminOnly><Home /></AdminOnly>} />
         <Route path="/presentation" element={<AdminOnly><Presentation /></AdminOnly>} />
         <Route path="/users" element={<AdminOnly><Users /></AdminOnly>} />
+        <Route path="/statistiques" element={<AdminOnly><Statistiques /></AdminOnly>} />
         <Route path="/referentiel" element={<AdminOnly><Referentiel /></AdminOnly>} />
         <Route path="/catalog/:batchId" element={<AdminOnly><CatalogView /></AdminOnly>} />
         <Route path="/history" element={<AdminOnly><History /></AdminOnly>} />

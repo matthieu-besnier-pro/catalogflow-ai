@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.31';
+import { buildUsage } from '../../shared/aiTokens.ts';
 
 const SUPPORTED_IMG_MIME = ['image/jpeg', 'image/png', 'image/webp'];
 const BLOCKED_EXT = /\.(avif|pdf|svg|tiff|bmp|ico|gif)(\?.*)?$/i;
@@ -120,12 +121,32 @@ Deno.serve(async (req) => {
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: 'Non autorisé' }, { status: 401 });
 
-    const { reference, fournisseur, force } = await req.json();
+    const { reference, fournisseur, filiale, force } = await req.json();
     const ref = String(reference || '').trim();
     if (!ref) return Response.json({ error: 'Référence requise' }, { status: 400 });
     const marqueIn = String(fournisseur || '').trim();
+    const filialeName = String(filiale || '').trim();
     const ref_key = norm(ref);
     const marque_key = norm(marqueIn);
+
+    // ── Journal de consommation IA (source des statistiques par utilisateur et par filiale) ──
+    const logUsage = async (usage: Record<string, any>) => {
+      try {
+        await base44.asServiceRole.entities.AiUsage.create({
+          user_email: (user.email || '').toLowerCase(),
+          user_name: user.full_name || '',
+          filiale: filialeName,
+          action: 'recherche',
+          reference: ref,
+          model: usage.from_ref ? '' : 'gemini_3_1_pro',
+          from_ref: !!usage.from_ref,
+          tokens_input: usage.tokens_input || 0,
+          tokens_context: usage.tokens_context || 0,
+          tokens_output: usage.tokens_output || 0,
+          tokens_total: usage.tokens_total || 0
+        });
+      } catch (_) { /* le comptage ne doit jamais bloquer la recherche */ }
+    };
 
     // ── Étape 0 : référentiel — si le produit a déjà été cherché, aucune IA n'est consommée ──
     if (!force) {
@@ -141,6 +162,7 @@ Deno.serve(async (req) => {
               uses: (hit.uses || 0) + 1, last_used_by: (user.email || '').toLowerCase()
             });
           } catch (_) { /* non bloquant */ }
+          await logUsage({ from_ref: true });
           return Response.json({
             success: true,
             fromRef: true,
@@ -217,9 +239,10 @@ Renvoie :
 
     const photoDataUrl = photoUrl ? await toDataUrl(photoUrl) : null;
 
-    // ── Comptage de la consommation IA (tokens estimés + nb recherches) ──
-    // Estimation : ~1 token pour 4 caractères (prompt + réponse) + surcoût contexte internet.
-    const estTokens = Math.round((prompt.length + JSON.stringify(enrichment || {}).length) / 4) + 400;
+    // ── Comptage exact des tokens : prompt envoyé + contexte web + réponse reçue ──
+    const usage = buildUsage(prompt, enrichment, true);
+    await logUsage(usage);
+
     try {
       const email = (user.email || '').toLowerCase();
       if (email) {
@@ -228,11 +251,11 @@ Renvoie :
           const prof = existing[0];
           await base44.asServiceRole.entities.UserProfile.update(prof.id, {
             ai_searches: (prof.ai_searches || 0) + 1,
-            ai_tokens: (prof.ai_tokens || 0) + estTokens
+            ai_tokens: (prof.ai_tokens || 0) + usage.tokens_total
           });
         } else {
           await base44.asServiceRole.entities.UserProfile.create({
-            user_email: email, filiales: [], ai_searches: 1, ai_tokens: estTokens
+            user_email: email, filiales: [], ai_searches: 1, ai_tokens: usage.tokens_total
           });
         }
       }
@@ -278,7 +301,7 @@ Renvoie :
       fromRef: false,
       refId,
       reference: ref,
-      tokensEstimated: estTokens,
+      tokensEstimated: usage.tokens_total,
       marque: enrichment.marque || marqueIn || '',
       designation: enrichment.designation || '',
       caracteristiques: enrichment.caracteristiques || '',

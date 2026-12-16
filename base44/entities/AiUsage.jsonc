@@ -1,0 +1,92 @@
+{
+  "name": "AiUsage",
+  "type": "object",
+  "properties": {
+    "user_email": {
+      "type": "string",
+      "description": "E-mail de l'utilisateur qui a lanc\u00e9 l'appel IA"
+    },
+    "user_name": {
+      "type": "string",
+      "description": "Nom complet de l'utilisateur"
+    },
+    "filiale": {
+      "type": "string",
+      "description": "Filiale / magasin s\u00e9lectionn\u00e9 au moment de la recherche"
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "recherche",
+        "enrichissement",
+        "ocr"
+      ],
+      "enumColors": [
+        "blue",
+        "purple",
+        "yellow"
+      ],
+      "default": "recherche",
+      "description": "Type de consommation IA"
+    },
+    "reference": {
+      "type": "string",
+      "description": "R\u00e9f\u00e9rence produit recherch\u00e9e"
+    },
+    "model": {
+      "type": "string",
+      "description": "Mod\u00e8le IA utilis\u00e9"
+    },
+    "from_ref": {
+      "type": "boolean",
+      "default": false,
+      "description": "R\u00e9sultat trouv\u00e9 dans le r\u00e9f\u00e9rentiel (aucun token consomm\u00e9)"
+    },
+    "tokens_input": {
+      "type": "number",
+      "default": 0,
+      "description": "Tokens du prompt envoy\u00e9"
+    },
+    "tokens_context": {
+      "type": "number",
+      "default": 0,
+      "description": "Tokens du contexte web inject\u00e9 par la recherche internet"
+    },
+    "tokens_output": {
+      "type": "number",
+      "default": 0,
+      "description": "Tokens de la r\u00e9ponse du mod\u00e8le"
+    },
+    "tokens_total": {
+      "type": "number",
+      "default": 0,
+      "description": "Total des tokens consomm\u00e9s"
+    }
+  },
+  "required": [
+    "user_email",
+    "tokens_total"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

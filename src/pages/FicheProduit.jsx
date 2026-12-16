@@ -148,7 +148,12 @@ export default function FicheProduit() {
   }, [allowed]);
 
   const searchOne = async (ref, four, force = false) => {
-    const res = await base44.functions.invoke('searchProduct', { reference: ref, fournisseur: four, force });
+    const res = await base44.functions.invoke('searchProduct', {
+      reference: ref,
+      fournisseur: four,
+      filiale: FILIALES[formRef.current.filiale] || '',
+      force
+    });
     return res.data;
   };
 
