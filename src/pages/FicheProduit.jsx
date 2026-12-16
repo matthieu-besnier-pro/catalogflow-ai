@@ -8,8 +8,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   ArrowLeft, Loader2, Search, Store, Image as ImageIcon, Download, Printer,
-  CheckCircle2, Percent, Layers, ChevronDown, FileText
+  CheckCircle2, Percent, Layers, ChevronDown, FileText, Database, Sparkles
 } from "lucide-react";
+import PhotoPicker from "@/components/fiche/PhotoPicker";
 
 const FILIALES = [
   'Gonnin Duris', 'Agri Montauban', 'Agri Santerre', 'Aprolia', 'Migaud', 'Sicloe', 'Socoteam'
@@ -41,6 +42,8 @@ export default function FicheProduit() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [found, setFound] = useState(false);
+  const [meta, setMeta] = useState(null);       // { fromRef, tokensEstimated, photoValidee, categorie, source_info }
+  const [photoOpen, setPhotoOpen] = useState(false);
 
   // Progression perçue
   const [progress, setProgress] = useState(0);
@@ -129,19 +132,19 @@ export default function FicheProduit() {
     }
   }, [allowed]);
 
-  const searchOne = async (ref, four) => {
-    const res = await base44.functions.invoke('searchProduct', { reference: ref, fournisseur: four });
+  const searchOne = async (ref, four, force = false) => {
+    const res = await base44.functions.invoke('searchProduct', { reference: ref, fournisseur: four, force });
     return res.data;
   };
 
-  const handleSearch = async (e) => {
+  const handleSearch = async (e, force = false) => {
     e?.preventDefault?.();
     setError('');
     if (!reference.trim()) { setError('Indiquez d’abord la référence du produit.'); return; }
     setLoading(true);
     startProgress();
     try {
-      const data = await searchOne(reference.trim(), fournisseur.trim());
+      const data = await searchOne(reference.trim(), fournisseur.trim(), force);
       if (data?.error) throw new Error(data.error);
       setForm((prev) => {
         const nf = {
@@ -156,6 +159,13 @@ export default function FicheProduit() {
         pushToIframe(nf, true);
         return nf;
       });
+      setMeta({
+        fromRef: !!data.fromRef,
+        tokensEstimated: data.tokensEstimated || 0,
+        photoValidee: !!data.photoValidee,
+        categorie: data.categorie || '',
+        source_info: data.source_info || ''
+      });
       setFound(true);
       stopProgress(true);
     } catch (err) {
@@ -164,6 +174,33 @@ export default function FicheProduit() {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Photo choisie manuellement : on l'applique à l'affiche ET on la mémorise dans le référentiel
+  const handlePickPhoto = (dataUrl, pickMeta = {}) => {
+    setForm((prev) => {
+      const nf = { ...prev, photoDataUrl: dataUrl };
+      pushToIframe(nf, true);
+      return nf;
+    });
+    setMeta((m) => ({ ...(m || {}), photoValidee: true }));
+    const current = formRef.current;
+    (async () => {
+      try {
+        await base44.functions.invoke('saveProductRef', {
+          reference: current.ref || reference.trim(),
+          marque: current.brand || fournisseur.trim(),
+          designation: current.title,
+          caracteristiques: current.spec,
+          categorie: meta?.categorie || '',
+          source_info: meta?.source_info || '',
+          photo_url: pickMeta.photo_url || '',
+          photo_data_url: pickMeta.photo_url ? '' : dataUrl, // image importée → on l'héberge
+          photo_validee: true,
+          origin: 'manuel'
+        });
+      } catch { /* la correction visuelle reste appliquée même si l'archivage échoue */ }
+    })();
   };
 
   const downloadDataUrl = (dataUrl, name) => {
@@ -319,15 +356,51 @@ export default function FicheProduit() {
             </form>
 
             {found && (
-              <div className="mt-3 flex items-start gap-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200">
-                {form.photoDataUrl
-                  ? <img src={form.photoDataUrl} alt="" className="w-14 h-14 object-contain rounded bg-white border border-emerald-200 shrink-0" />
-                  : <div className="w-14 h-14 rounded bg-white flex items-center justify-center shrink-0 border border-emerald-200"><ImageIcon className="w-5 h-5 text-muted-foreground" /></div>}
-                <div className="min-w-0 text-sm">
-                  <p className="font-semibold text-emerald-900 truncate">{form.title || '—'}</p>
-                  <p className="text-emerald-700/80 text-xs truncate">{form.spec || 'Vous pouvez compléter ci-dessous'}</p>
-                  <p className="text-xs text-emerald-700 mt-0.5">Trouvé ! Indiquez maintenant vos prix.</p>
+              <div className="mt-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200">
+                <div className="flex items-start gap-3">
+                  {form.photoDataUrl
+                    ? <img src={form.photoDataUrl} alt="" className="w-14 h-14 object-contain rounded bg-white border border-emerald-200 shrink-0" />
+                    : <div className="w-14 h-14 rounded bg-white flex items-center justify-center shrink-0 border border-emerald-200"><ImageIcon className="w-5 h-5 text-muted-foreground" /></div>}
+                  <div className="min-w-0 text-sm flex-1">
+                    <p className="font-semibold text-emerald-900 truncate">{form.title || '—'}</p>
+                    <p className="text-emerald-700/80 text-xs truncate">{form.spec || 'Vous pouvez compléter ci-dessous'}</p>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                      {meta?.fromRef ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">
+                          <Database className="w-3 h-3" /> Référentiel — sans IA
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-violet-100 text-violet-700">
+                          <Sparkles className="w-3 h-3" /> Trouvé par l’IA
+                        </span>
+                      )}
+                      {meta?.photoValidee && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">
+                          <CheckCircle2 className="w-3 h-3" /> Photo validée
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </div>
+                {!form.photoDataUrl && (
+                  <p className="text-xs text-amber-700 mt-2">Aucune photo trouvée — choisissez-en une ci-dessous.</p>
+                )}
+              </div>
+            )}
+
+            {/* Correction de la photo — toujours accessible dès qu'une référence est saisie */}
+            {reference.trim() && (
+              <div className="mt-3 flex items-center gap-2">
+                <Button type="button" variant="outline" className="h-10 gap-2 flex-1" onClick={() => setPhotoOpen(true)}>
+                  <ImageIcon className="w-4 h-4" />
+                  {form.photoDataUrl ? 'Changer la photo' : 'Choisir une photo'}
+                </Button>
+                {found && (
+                  <Button type="button" variant="ghost" className="h-10 gap-2 text-xs" title="Refaire une recherche IA en ignorant le référentiel"
+                    onClick={() => handleSearch(null, true)}>
+                    <Sparkles className="w-4 h-4" /> Re-chercher
+                  </Button>
+                )}
               </div>
             )}
           </section>
@@ -452,6 +525,14 @@ export default function FicheProduit() {
           )}
         </div>
       </main>
+
+      <PhotoPicker
+        open={photoOpen}
+        onClose={() => setPhotoOpen(false)}
+        reference={reference.trim() || form.ref}
+        fournisseur={fournisseur.trim() || form.brand}
+        onPick={handlePickPhoto}
+      />
     </div>
   );
 }

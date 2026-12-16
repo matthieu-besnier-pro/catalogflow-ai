@@ -1,0 +1,22 @@
+{
+  "name": "ProductRef",
+  "type": "object",
+  "properties": {
+    "reference": { "type": "string", "description": "Référence produit (clé de recherche)" },
+    "ref_key": { "type": "string", "description": "Référence normalisée (minuscules, sans séparateurs)" },
+    "marque": { "type": "string", "description": "Marque / fournisseur" },
+    "marque_key": { "type": "string", "description": "Marque normalisée" },
+    "designation": { "type": "string", "description": "Nom commercial court" },
+    "caracteristiques": { "type": "string", "description": "Caractéristiques clés séparées par •" },
+    "categorie": { "type": "string", "description": "Catégorie produit" },
+    "prix": { "type": "number", "description": "Prix public indicatif HT" },
+    "photo_url": { "type": "string", "description": "URL d'origine de la photo" },
+    "photo_file_url": { "type": "string", "description": "Copie de la photo hébergée (stable)" },
+    "source_info": { "type": "string", "description": "URL de la fiche produit source" },
+    "origin": { "type": "string", "description": "ia | manuel — origine de la dernière mise à jour" },
+    "photo_validee": { "type": "boolean", "description": "Photo choisie/validée par un humain" },
+    "uses": { "type": "number", "description": "Nombre de réutilisations" },
+    "last_used_by": { "type": "string", "description": "E-mail du dernier utilisateur" }
+  },
+  "required": ["reference"]
+}

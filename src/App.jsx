@@ -21,6 +21,7 @@ import CatagriEditor from '@/pages/CatagriEditor';
 import Presentation from '@/pages/Presentation';
 import Users from '@/pages/Users';
 import FicheProduit from '@/pages/FicheProduit';
+import Referentiel from '@/pages/Referentiel';
 
 // Applique une invitation (code stocké au clic sur le lien) une fois l'utilisateur connecté.
 const InviteRedeemer = () => {
@@ -87,6 +88,7 @@ const AuthenticatedApp = () => {
         <Route path="/" element={<AdminOnly><Home /></AdminOnly>} />
         <Route path="/presentation" element={<AdminOnly><Presentation /></AdminOnly>} />
         <Route path="/users" element={<AdminOnly><Users /></AdminOnly>} />
+        <Route path="/referentiel" element={<AdminOnly><Referentiel /></AdminOnly>} />
         <Route path="/catalog/:batchId" element={<AdminOnly><CatalogView /></AdminOnly>} />
         <Route path="/history" element={<AdminOnly><History /></AdminOnly>} />
         <Route path="/catagri" element={<AdminOnly><CatagriEditor /></AdminOnly>} />

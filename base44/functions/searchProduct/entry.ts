@@ -89,16 +89,77 @@ async function toDataUrl(url) {
   }
 }
 
+function norm(s) {
+  return String(s || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+// Héberge une image (data URL) sur Base44 pour la conserver durablement dans le référentiel
+async function hostDataUrl(core, dataUrl) {
+  try {
+    const m = /^data:([^;]+);base64,(.+)$/.exec(String(dataUrl || ''));
+    if (!m) return '';
+    const ct = m[1];
+    const bin = atob(m[2]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const ext = (ct.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+    const up = await core.UploadFile({ file: new File([bytes], `produit.${ext}`, { type: ct }) });
+    return up?.file_url || '';
+  } catch {
+    return '';
+  }
+}
+
 Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
     if (!user) return Response.json({ error: 'Non autorisé' }, { status: 401 });
 
-    const { reference, fournisseur } = await req.json();
+    const { reference, fournisseur, force } = await req.json();
     const ref = String(reference || '').trim();
     if (!ref) return Response.json({ error: 'Référence requise' }, { status: 400 });
     const marqueIn = String(fournisseur || '').trim();
+    const ref_key = norm(ref);
+    const marque_key = norm(marqueIn);
+
+    // ── Étape 0 : référentiel — si le produit a déjà été cherché, aucune IA n'est consommée ──
+    if (!force) {
+      try {
+        const sameRef = await base44.asServiceRole.entities.ProductRef.filter({ ref_key });
+        const hit = (sameRef || []).find(p => (p.marque_key || '') === marque_key)
+          || (marque_key ? null : (sameRef || [])[0]);
+        if (hit && hit.designation) {
+          const srcPhoto = hit.photo_file_url || hit.photo_url || '';
+          const dataUrl = srcPhoto ? await toDataUrl(srcPhoto) : null;
+          try {
+            await base44.asServiceRole.entities.ProductRef.update(hit.id, {
+              uses: (hit.uses || 0) + 1, last_used_by: (user.email || '').toLowerCase()
+            });
+          } catch (_) { /* non bloquant */ }
+          return Response.json({
+            success: true,
+            fromRef: true,
+            refId: hit.id,
+            photoValidee: !!hit.photo_validee,
+            reference: ref,
+            tokensEstimated: 0,
+            marque: hit.marque || marqueIn || '',
+            designation: hit.designation || '',
+            caracteristiques: hit.caracteristiques || '',
+            categorie: hit.categorie || '',
+            prix: typeof hit.prix === 'number' ? hit.prix : null,
+            photoUrl: srcPhoto,
+            photoDataUrl: dataUrl,
+            source_info: hit.source_info || ''
+          });
+        }
+      } catch (_) { /* si le référentiel est indisponible, on passe à l'IA */ }
+    }
 
     const refVariants = generateRefVariants(ref);
     const baseQuery = [marqueIn, ref].filter(Boolean).join(' ');
@@ -177,8 +238,45 @@ Renvoie :
       }
     } catch (_) { /* le comptage ne doit jamais bloquer la recherche */ }
 
+    // ── Archivage dans le référentiel produits (réutilisable sans IA) ──
+    let refId = null;
+    try {
+      const photoHosted = photoDataUrl
+        ? await hostDataUrl(base44.asServiceRole.integrations.Core, photoDataUrl)
+        : '';
+      const record = {
+        reference: ref, ref_key,
+        marque: enrichment.marque || marqueIn || '', marque_key: norm(enrichment.marque || marqueIn || ''),
+        designation: enrichment.designation || '',
+        caracteristiques: enrichment.caracteristiques || '',
+        categorie: enrichment.categorie || '',
+        photo_url: photoUrl || '',
+        photo_file_url: photoHosted,
+        source_info: enrichment.source_info || '',
+        origin: 'ia',
+        photo_validee: false,
+        last_used_by: (user.email || '').toLowerCase()
+      };
+      if (typeof enrichment.prix === 'number') record.prix = enrichment.prix;
+
+      const sameRef = await base44.asServiceRole.entities.ProductRef.filter({ ref_key });
+      const existing = (sameRef || []).find(p => (p.marque_key || '') === record.marque_key);
+      if (existing) {
+        // Ne jamais écraser une photo validée manuellement
+        const patch = { ...record, uses: (existing.uses || 0) + 1 };
+        if (existing.photo_validee) { delete patch.photo_url; delete patch.photo_file_url; delete patch.photo_validee; }
+        const saved = await base44.asServiceRole.entities.ProductRef.update(existing.id, patch);
+        refId = saved?.id || existing.id;
+      } else {
+        const saved = await base44.asServiceRole.entities.ProductRef.create({ ...record, uses: 1 });
+        refId = saved?.id || null;
+      }
+    } catch (_) { /* l'archivage ne doit jamais bloquer la recherche */ }
+
     return Response.json({
       success: true,
+      fromRef: false,
+      refId,
       reference: ref,
       tokensEstimated: estTokens,
       marque: enrichment.marque || marqueIn || '',
