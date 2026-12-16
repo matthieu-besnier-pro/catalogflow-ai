@@ -73,7 +73,10 @@ const Landing = () => {
 };
 
 // Pages consultables SANS compte (lien de présentation, lien d'invitation)
-const PUBLIC_PATHS = ['/decouvrir', '/invite'];
+const PUBLIC_PATHS = [
+  '/decouvrir', '/invite',
+  '/login', '/register', '/forgot-password', '/reset-password',
+];
 const isPublicPath = (pathname) => {
   const path = pathname || (typeof window !== 'undefined' ? window.location.pathname : '');
   return PUBLIC_PATHS.some((p) => path.startsWith(p));
@@ -99,7 +102,9 @@ const AuthenticatedApp = () => {
     if (authError.type === 'user_not_registered') {
       return <UserNotRegisteredError />;
     } else if (authError.type === 'auth_required') {
-      // Redirect to login automatically
+      // Un visiteur qui arrive à la racine découvre l'outil (vitrine publique)
+      // au lieu d'être envoyé directement sur l'écran de connexion.
+      if (location.pathname === '/') return <PresentationFiche />;
       navigateToLogin();
       return null;
     }

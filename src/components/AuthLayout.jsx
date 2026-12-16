@@ -1,5 +1,5 @@
 import React from "react";
-import { Sparkles, Search, Wand2, Printer } from "lucide-react";
+import { Sparkles, Search, Wand2, Printer, PlayCircle } from "lucide-react";
 
 const FEATURES = [
   { icon: Search, text: "Trouvez un produit avec sa seule référence" },
@@ -122,6 +122,17 @@ export default function AuthLayout({ icon: Icon, title, subtitle, footer, childr
           </div>
 
           {footer && <p className="text-center text-sm text-muted-foreground mt-6">{footer}</p>}
+
+          {/* Vitrine publique : on laisse toujours une porte vers la présentation */}
+          <p className="text-center mt-5">
+            <a
+              href="/decouvrir"
+              className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary transition-colors"
+            >
+              <PlayCircle className="w-4 h-4" />
+              Découvrir l’outil en 2 minutes
+            </a>
+          </p>
         </div>
       </main>
     </div>
