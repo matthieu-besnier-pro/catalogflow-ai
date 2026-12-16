@@ -53,8 +53,16 @@ const AdminOnly = ({ children }) => {
   return children;
 };
 
+// Pages consultables SANS compte (lien de présentation, lien d'invitation)
+const PUBLIC_PATHS = ['/decouvrir', '/invite'];
+const isPublicPath = () => {
+  try { return PUBLIC_PATHS.some((p) => window.location.pathname.startsWith(p)); }
+  catch { return false; }
+};
+
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin } = useAuth();
+  const publicPage = isPublicPath();
 
   // Show loading spinner while checking app public settings or auth
   if (isLoadingPublicSettings || isLoadingAuth) {
@@ -65,8 +73,9 @@ const AuthenticatedApp = () => {
     );
   }
 
-  // Handle authentication errors
-  if (authError) {
+  // Handle authentication errors — sauf sur les pages publiques, qui doivent
+  // rester consultables par quelqu'un qui n'a pas encore de compte.
+  if (authError && !publicPage) {
     if (authError.type === 'user_not_registered') {
       return <UserNotRegisteredError />;
     } else if (authError.type === 'auth_required') {
@@ -83,6 +92,8 @@ const AuthenticatedApp = () => {
     <ViewAsBanner />
     <Routes>
       <Route path="/invite" element={<InvitePage />} />
+      {/* Page de présentation publique : lien à envoyer, se termine par « Créer mon compte » */}
+      <Route path="/decouvrir" element={<Presentation publicMode />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />

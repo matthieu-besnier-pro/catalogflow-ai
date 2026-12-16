@@ -131,10 +131,15 @@ export default function FicheProduit() {
           ? await base44.entities.UserProfile.filter({ user_email: email })
           : [];
         const names = (profs[0]?.filiales) || [];
-        const idx = FILIALES.map((f, i) => names.includes(f) ? i : -1).filter(i => i >= 0);
-        if (!cancel) setAllowed(idx);
+        // Aucune restriction enregistrée → accès à TOUTES les filiales.
+        // Un admin peut ensuite restreindre explicitement dans « Utilisateurs ».
+        const idx = names.length === 0
+          ? FILIALES.map((_, i) => i)
+          : FILIALES.map((f, i) => names.includes(f) ? i : -1).filter(i => i >= 0);
+        if (!cancel) setAllowed(idx.length ? idx : FILIALES.map((_, i) => i));
       } catch {
-        if (!cancel) setAllowed([]);
+        // En cas d'indisponibilité du profil, on n'empêche jamais de travailler
+        if (!cancel) setAllowed(FILIALES.map((_, i) => i));
       }
     })();
     return () => { cancel = true; };

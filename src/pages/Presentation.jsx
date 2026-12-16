@@ -2,10 +2,11 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
+import { appParams } from "@/lib/app-params";
 import {
   Sparkles, ArrowRight, ArrowLeft, UploadCloud, Wand2, CheckCircle2, FileDown,
   ClipboardPaste, FileSpreadsheet, ImageIcon, ShieldCheck, Image as ImageLucide,
-  Tag, Zap, HelpCircle, Bot, FolderCheck
+  Tag, Zap, HelpCircle, Bot, FolderCheck, Link2, Copy, Check
 } from "lucide-react";
 
 const STEPS = [
@@ -78,30 +79,62 @@ const FAQ = [
   },
 ];
 
-export default function Presentation() {
+export default function Presentation({ publicMode = false }) {
   const navigate = useNavigate();
+  const [copied, setCopied] = React.useState(false);
+  const publicLink = `${(appParams.appBaseUrl || (typeof window !== "undefined" ? window.location.origin : "")).replace(/\/$/, "")}/decouvrir`;
+  const copyPublicLink = async () => {
+    try { await navigator.clipboard.writeText(publicLink); setCopied(true); setTimeout(() => setCopied(false), 2000); }
+    catch { /* le champ reste selectionnable */ }
+  };
 
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
       <header className="border-b border-border bg-card/80 backdrop-blur-sm sticky top-0 z-10">
         <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
-          <button onClick={() => navigate("/")} className="flex items-center gap-2.5">
+          <button onClick={() => navigate(publicMode ? "/decouvrir" : "/")} className="flex items-center gap-2.5">
             <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
               <Sparkles className="w-4 h-4 text-primary-foreground" />
             </div>
             <span className="font-bold text-lg">CatalogIA</span>
           </button>
-          <button
-            onClick={() => navigate("/")}
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors inline-flex items-center gap-1"
-          >
-            <ArrowLeft className="w-4 h-4" /> Retour à l'accueil
-          </button>
+          {publicMode ? (
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" size="sm" onClick={() => navigate("/login")}>Se connecter</Button>
+              <Button size="sm" className="gap-1.5" onClick={() => navigate("/register")}>
+                Créer mon compte <ArrowRight className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          ) : (
+            <button
+              onClick={() => navigate("/")}
+              className="text-sm text-muted-foreground hover:text-foreground transition-colors inline-flex items-center gap-1"
+            >
+              <ArrowLeft className="w-4 h-4" /> Retour à l'accueil
+            </button>
+          )}
         </div>
       </header>
 
       <main className="max-w-5xl mx-auto px-6">
+        {/* Lien public à partager (vue admin uniquement) */}
+        {!publicMode && (
+          <div className="mt-5 rounded-xl border border-primary/25 bg-primary/5 p-4 flex flex-wrap items-center gap-3">
+            <Link2 className="w-4 h-4 text-primary shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-foreground">Lien de présentation à envoyer</p>
+              <p className="text-xs text-muted-foreground break-all">{publicLink}</p>
+            </div>
+            <Button size="sm" className="gap-1.5 shrink-0" onClick={copyPublicLink}>
+              {copied ? <><Check className="w-3.5 h-3.5" /> Copié</> : <><Copy className="w-3.5 h-3.5" /> Copier</>}
+            </Button>
+            <Button size="sm" variant="outline" className="shrink-0" onClick={() => navigate("/decouvrir")}>
+              Aperçu
+            </Button>
+          </div>
+        )}
+
         {/* Hero */}
         <section className="py-14 md:py-20 text-center">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
@@ -119,12 +152,25 @@ export default function Presentation() {
               comme <span className="text-foreground font-semibold">Claude</span> ou <span className="text-foreground font-semibold">ChatGPT</span>.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <Button size="lg" className="gap-2 px-7 shadow-lg shadow-primary/25" onClick={() => navigate("/")}>
-                Démarrer un import <ArrowRight className="w-4 h-4" />
-              </Button>
-              <Button size="lg" variant="outline" onClick={() => navigate("/history")}>
-                Voir les imports existants
-              </Button>
+              {publicMode ? (
+                <>
+                  <Button size="lg" className="gap-2 px-7 shadow-lg shadow-primary/25" onClick={() => navigate("/register")}>
+                    Créer mon compte <ArrowRight className="w-4 h-4" />
+                  </Button>
+                  <Button size="lg" variant="outline" onClick={() => navigate("/login")}>
+                    J'ai déjà un compte
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button size="lg" className="gap-2 px-7 shadow-lg shadow-primary/25" onClick={() => navigate("/")}>
+                    Démarrer un import <ArrowRight className="w-4 h-4" />
+                  </Button>
+                  <Button size="lg" variant="outline" onClick={() => navigate("/history")}>
+                    Voir les imports existants
+                  </Button>
+                </>
+              )}
             </div>
           </motion.div>
         </section>
@@ -257,18 +303,28 @@ export default function Presentation() {
         {/* CTA final */}
         <section className="pb-20">
           <div className="rounded-2xl bg-gradient-to-br from-primary to-[hsl(225,73%,40%)] text-primary-foreground p-8 md:p-10 text-center">
-            <h2 className="text-2xl md:text-3xl font-extrabold">Prêt à constituer votre premier dossier ?</h2>
+            <h2 className="text-2xl md:text-3xl font-extrabold">
+              {publicMode ? "Prêt à créer votre première affiche ?" : "Prêt à constituer votre premier dossier ?"}
+            </h2>
             <p className="mt-2 text-primary-foreground/80 max-w-xl mx-auto">
-              Lancez un import avec une poignée de références, puis donnez le dossier à votre IA.
+              {publicMode
+                ? "Créez votre compte en une minute et accédez directement à l'outil."
+                : "Lancez un import avec une poignée de références, puis donnez le dossier à votre IA."}
             </p>
             <Button
               size="lg"
               variant="secondary"
-              className="mt-6 gap-2 px-7"
-              onClick={() => navigate("/")}
+              className="mt-6 gap-2 px-7 text-base"
+              onClick={() => navigate(publicMode ? "/register" : "/")}
             >
-              Démarrer maintenant <ArrowRight className="w-4 h-4" />
+              {publicMode ? "Créer mon compte et accéder à l'outil" : "Démarrer maintenant"} <ArrowRight className="w-4 h-4" />
             </Button>
+            {publicMode && (
+              <p className="mt-3 text-sm text-primary-foreground/70">
+                Vous avez déjà un compte ?{" "}
+                <button onClick={() => navigate("/login")} className="underline font-medium">Se connecter</button>
+              </p>
+            )}
           </div>
         </section>
       </main>

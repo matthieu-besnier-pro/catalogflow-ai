@@ -1,0 +1,12 @@
+{
+  "name": "AccessRequest",
+  "type": "object",
+  "properties": {
+    "email": { "type": "string", "description": "E-mail de la personne qui demande l'accès" },
+    "email_key": { "type": "string", "description": "E-mail normalisé (minuscules)" },
+    "full_name": { "type": "string", "description": "Nom si connu" },
+    "statut": { "type": "string", "description": "en_attente | traitee" },
+    "note": { "type": "string", "description": "Note interne" }
+  },
+  "required": ["email"]
+}

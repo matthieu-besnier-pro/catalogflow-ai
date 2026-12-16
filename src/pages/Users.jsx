@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
-import { ArrowLeft, Loader2, ShieldCheck, User as UserIcon, Mail, Lock, Users as UsersIcon, UserPlus, Send, RefreshCw, Store, Link2, Copy, Check, Eye, BarChart3 } from "lucide-react";
+import { ArrowLeft, Loader2, ShieldCheck, User as UserIcon, Mail, Lock, Users as UsersIcon, UserPlus, Send, RefreshCw, Store, Link2, Copy, Check, Eye, BarChart3, Clock } from "lucide-react";
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { motion } from 'framer-motion';
@@ -169,6 +169,28 @@ export default function Users() {
     }
   };
 
+  // Demandes d'accès en attente (personnes inscrites mais pas encore autorisées)
+  const { data: requests = [] } = useQuery({
+    queryKey: ['accessRequests'],
+    queryFn: () => base44.entities.AccessRequest.list('-created_date', 100),
+    enabled: isAdmin,
+    retry: false,
+  });
+  const pending = (requests || []).filter(r => (r.statut || 'en_attente') === 'en_attente');
+  const [handling, setHandling] = useState(null);
+
+  const markHandled = async (id) => {
+    setHandling(id);
+    try {
+      await base44.entities.AccessRequest.update(id, { statut: 'traitee' });
+      queryClient.invalidateQueries({ queryKey: ['accessRequests'] });
+    } catch (err) {
+      toast({ title: 'Action impossible', description: err?.message || 'Réessayez.', variant: 'destructive' });
+    } finally {
+      setHandling(null);
+    }
+  };
+
   const roleBadge = (role) => role === 'admin'
     ? 'bg-primary/10 text-primary border-primary/20'
     : 'bg-slate-100 text-slate-600 border-slate-200';
@@ -222,6 +244,64 @@ export default function Users() {
               : "Vous consultez la liste des membres. Seuls les administrateurs peuvent modifier les rôles."}
           </p>
         </div>
+
+        {/* Demandes d'accès en attente */}
+        {isAdmin && pending.length > 0 && (
+          <div className="mb-6 rounded-xl border border-amber-300 bg-amber-50 overflow-hidden">
+            <div className="px-4 py-3 flex items-center gap-2 border-b border-amber-200">
+              <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+              <p className="text-sm font-semibold text-amber-900">
+                {pending.length} demande{pending.length > 1 ? 's' : ''} d’accès en attente
+              </p>
+            </div>
+            <div className="divide-y divide-amber-200">
+              {pending.map((r) => (
+                <div key={r.id} className="px-4 py-3 flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-full bg-amber-200/60 text-amber-800 flex items-center justify-center text-xs font-semibold shrink-0">
+                    {initials(r.full_name, r.email)}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-amber-950 truncate">{r.full_name || r.email}</p>
+                    <p className="text-xs text-amber-800/80 truncate">
+                      {r.email}
+                      {r.created_date && !isNaN(new Date(r.created_date).getTime()) && (
+                        <> · {format(new Date(r.created_date), 'dd MMM yyyy', { locale: fr })}</>
+                      )}
+                    </p>
+                  </div>
+                  <Button size="sm" variant="outline" className="h-8 text-xs shrink-0 bg-white"
+                    disabled={handling === r.id} onClick={() => markHandled(r.id)}>
+                    {handling === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Marquer traitée'}
+                  </Button>
+                </div>
+              ))}
+            </div>
+            <p className="px-4 py-2.5 text-xs text-amber-800 bg-amber-100/60 border-t border-amber-200">
+              Pour accorder réellement l’accès, autorisez la personne dans Base44 (gestion des utilisateurs de l’app).
+              Une fois autorisée, elle entre directement dans l’outil à sa prochaine connexion.
+            </p>
+          </div>
+        )}
+
+        {/* Consommation IA globale */}
+        {isAdmin && !isLoading && !isError && (
+          <div className="mb-6 grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-border bg-card p-4 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center"><SearchIcon className="w-5 h-5" /></div>
+              <div>
+                <p className="text-2xl font-bold leading-none">{fmt(totals.searches)}</p>
+                <p className="text-xs text-muted-foreground mt-1">Recherches IA (Fiche produit)</p>
+              </div>
+            </div>
+            <div className="rounded-xl border border-border bg-card p-4 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center"><Zap className="w-5 h-5" /></div>
+              <div>
+                <p className="text-2xl font-bold leading-none">{fmt(totals.tokens)}</p>
+                <p className="text-xs text-muted-foreground mt-1">Tokens estimés consommés</p>
+              </div>
+            </div>
+          </div>
+        )}
 
         {isLoading ? (
           <div className="flex justify-center py-20">
@@ -336,6 +416,12 @@ export default function Users() {
                     <div className="mt-3 pt-3 border-t border-border flex flex-wrap items-center gap-x-4 gap-y-2">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <Store className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                        {((profByEmail[(u.email || '').toLowerCase()]?.filiales || []).length === 0) && (
+                          <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            title="Aucune restriction : l'utilisateur a accès à toutes les filiales">
+                            Toutes
+                          </span>
+                        )}
                         {FILIALES.map((f) => {
                           const key = (u.email || '').toLowerCase();
                           const on = (profByEmail[key]?.filiales || []).includes(f);
