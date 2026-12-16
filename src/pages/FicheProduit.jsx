@@ -373,6 +373,10 @@ export default function FicheProduit() {
     if (activeIdx != null && bulkItems[activeIdx]?.data) pushToIframe(bulkItems[activeIdx].data, true);
   };
 
+  // Si l'utilisateur n'a qu'une seule filiale, on saute l'étape « Votre magasin »
+  const oneFiliale = Array.isArray(allowed) && allowed.length === 1;
+  const stepNo = (n) => (oneFiliale ? n - 1 : n);
+
   const stepNum = (n, done) => (
     <span className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${done ? 'bg-emerald-500 text-white' : 'bg-primary text-primary-foreground'}`}>
       {done ? <CheckCircle2 className="w-4 h-4" /> : n}
@@ -417,32 +421,39 @@ export default function FicheProduit() {
             ))}
           </div>
 
-          {/* Étape 1 : magasin (commun aux deux modes) */}
-          <section className="bg-card rounded-2xl border border-border p-5">
-            <div className="flex items-center gap-3 mb-3">
-              {stepNum(1)}
-              <h2 className="font-semibold flex items-center gap-2"><Store className="w-4 h-4 text-muted-foreground" /> Votre magasin</h2>
+          {/* Étape 1 : magasin — masquée si l'utilisateur n'a qu'une seule filiale */}
+          {oneFiliale ? (
+            <div className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
+              <Store className="w-4 h-4 shrink-0" />
+              <span>Magasin : <strong className="text-foreground">{FILIALES[allowed[0]]}</strong></span>
             </div>
-            <select
-              value={form.filiale}
-              onChange={(e) => updateField({ filiale: Number(e.target.value) })}
-              disabled={!allowed || allowed.length === 0}
-              className="w-full h-12 rounded-lg border border-input bg-transparent px-3 text-base shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer disabled:opacity-60"
-            >
-              {(allowed || []).map((i) => <option key={FILIALES[i]} value={i}>{FILIALES[i]}</option>)}
-            </select>
-            {allowed && allowed.length === 0 && (
-              <p className="mt-2 text-xs text-amber-600">
-                Aucune filiale ne vous est attribuée. Demandez à un administrateur de vous en attribuer dans « Utilisateurs ».
-              </p>
-            )}
-          </section>
+          ) : (
+            <section className="bg-card rounded-2xl border border-border p-5">
+              <div className="flex items-center gap-3 mb-3">
+                {stepNum(1)}
+                <h2 className="font-semibold flex items-center gap-2"><Store className="w-4 h-4 text-muted-foreground" /> Votre magasin</h2>
+              </div>
+              <select
+                value={form.filiale}
+                onChange={(e) => updateField({ filiale: Number(e.target.value) })}
+                disabled={!allowed || allowed.length === 0}
+                className="w-full h-12 rounded-lg border border-input bg-transparent px-3 text-base shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer disabled:opacity-60"
+              >
+                {(allowed || []).map((i) => <option key={FILIALES[i]} value={i}>{FILIALES[i]}</option>)}
+              </select>
+              {allowed && allowed.length === 0 && (
+                <p className="mt-2 text-xs text-amber-600">
+                  Aucune filiale ne vous est attribuée. Demandez à un administrateur de vous en attribuer dans « Utilisateurs ».
+                </p>
+              )}
+            </section>
+          )}
 
           {mainTab === 'single' && (<>
           {/* Étape 2 : produit */}
           <section className="bg-card rounded-2xl border border-border p-5">
             <div className="flex items-center gap-3 mb-3">
-              {stepNum(2, found)}
+              {stepNum(stepNo(2), found)}
               <h2 className="font-semibold flex items-center gap-2"><Search className="w-4 h-4 text-muted-foreground" /> Quel produit ?</h2>
             </div>
             <form onSubmit={handleSearch} className="space-y-3">
@@ -543,7 +554,7 @@ export default function FicheProduit() {
           {/* Étape 3 : prix */}
           <section className={`bg-card rounded-2xl border p-5 transition ${found ? 'border-border' : 'border-dashed border-border opacity-70'}`}>
             <div className="flex items-center gap-3 mb-3">
-              {stepNum(3, canExport)}
+              {stepNum(stepNo(3), canExport)}
               <h2 className="font-semibold flex items-center gap-2"><Percent className="w-4 h-4 text-muted-foreground" /> Votre offre</h2>
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -579,7 +590,7 @@ export default function FicheProduit() {
           {/* Étape 4 : export */}
           <section className="bg-card rounded-2xl border border-border p-5">
             <div className="flex items-center gap-3 mb-3">
-              {stepNum(4)}
+              {stepNum(stepNo(4))}
               <h2 className="font-semibold flex items-center gap-2"><Download className="w-4 h-4 text-muted-foreground" /> Récupérer l’affiche</h2>
             </div>
             {!canExport && <p className="text-xs text-muted-foreground mb-3">Renseignez les prix pour activer le téléchargement.</p>}
