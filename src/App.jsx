@@ -67,7 +67,15 @@ const AdminOnly = ({ children }) => {
 // Page d'entrée : un admin arrive sur l'espace d'administration,
 // un magasinier va directement sur son outil (Fiche produit).
 const Landing = () => {
+  const { isAuthenticated, isLoadingAuth, authChecked } = useAuth();
   const { user } = useEffectiveUser();
+
+  // On attend de savoir si quelqu'un est connecté
+  if (isLoadingAuth || !authChecked) return <RoleLoader />;
+
+  // Visiteur sans compte : on lui montre l'outil pour lui donner envie de s'inscrire
+  if (!isAuthenticated) return <PresentationFiche />;
+
   if (!user) return <RoleLoader />;
   return user.role === 'admin' ? <Home /> : <Navigate to="/fiche-produit" replace />;
 };
@@ -120,6 +128,8 @@ const AuthenticatedApp = () => {
       <Route path="/invite" element={<InvitePage />} />
       {/* Page de présentation publique : lien à envoyer, se termine par « Créer mon compte » */}
       <Route path="/decouvrir" element={<PresentationFiche />} />
+      {/* Racine : vitrine pour un visiteur, outil pour un compte connecté */}
+      <Route path="/" element={<Landing />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -128,7 +138,6 @@ const AuthenticatedApp = () => {
         {/* Ouvert à tous les comptes connectés */}
         <Route path="/fiche-produit" element={<FicheProduit />} />
         {/* Réservé aux administrateurs : les utilisateurs standard n'ont accès qu'à la Fiche produit */}
-        <Route path="/" element={<Landing />} />
         <Route path="/presentation" element={<AdminOnly><PresentationFiche showShareLink /></AdminOnly>} />
         <Route path="/presentation-catalogue" element={<AdminOnly><Presentation /></AdminOnly>} />
         <Route path="/users" element={<AdminOnly><Users /></AdminOnly>} />
