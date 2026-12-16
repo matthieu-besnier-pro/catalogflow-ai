@@ -4,6 +4,7 @@ import { base44 } from '@/api/base44Client';
 import ImportZone from '../components/import/ImportZone';
 import { Sparkles, ArrowRight, Package, Zap, Shield, FileText } from 'lucide-react';
 import { motion } from 'framer-motion';
+import AppHeaderActions from '@/components/AppHeaderActions';
 
 export default function Home() {
   const [isLoading, setIsLoading] = useState(false);
@@ -70,6 +71,7 @@ export default function Home() {
                 {l.label}
               </button>
             ))}
+            <AppHeaderActions />
           </nav>
         </div>
       </header>

@@ -1,7 +1,6 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
-import { useAuth } from '@/lib/AuthContext';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,6 +10,7 @@ import {
   CheckCircle2, Percent, Layers, FileText, Database, Sparkles
 } from "lucide-react";
 import PhotoPicker from "@/components/fiche/PhotoPicker";
+import AppHeaderActions from "@/components/AppHeaderActions";
 import { useEffectiveUser } from "@/lib/ViewAsContext";
 
 const FILIALES = [
@@ -25,9 +25,8 @@ const EMPTY = {
 
 export default function FicheProduit() {
   const navigate = useNavigate();
-  const { logout } = useAuth();
   // En mode « Voir en tant que », on applique le rôle et les filiales de l'utilisateur simulé
-  const { user, isSimulating } = useEffectiveUser();
+  const { user } = useEffectiveUser();
   const isAdmin = user?.role === 'admin';
   const iframeRef = useRef(null);
   const pending = useRef({});
@@ -395,9 +394,7 @@ export default function FicheProduit() {
             )}
             <h1 className="font-bold text-lg flex items-center gap-2"><FileText className="w-5 h-5 text-primary" /> Créer une affiche promo</h1>
           </div>
-          {!isSimulating && (
-            <button onClick={() => logout()} className="text-sm text-muted-foreground hover:text-foreground transition-colors">Se déconnecter</button>
-          )}
+          <AppHeaderActions />
         </div>
       </header>
 
