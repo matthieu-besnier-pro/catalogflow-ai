@@ -21,6 +21,7 @@ import CatalogView from '@/pages/CatalogView';
 import History from '@/pages/History';
 import CatagriEditor from '@/pages/CatagriEditor';
 import Presentation from '@/pages/Presentation';
+import PresentationFiche from '@/pages/PresentationFiche';
 import Users from '@/pages/Users';
 import Statistiques from '@/pages/Statistiques';
 import FicheProduit from '@/pages/FicheProduit';
@@ -93,7 +94,7 @@ const AuthenticatedApp = () => {
     <Routes>
       <Route path="/invite" element={<InvitePage />} />
       {/* Page de présentation publique : lien à envoyer, se termine par « Créer mon compte » */}
-      <Route path="/decouvrir" element={<Presentation publicMode />} />
+      <Route path="/decouvrir" element={<PresentationFiche />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -103,7 +104,8 @@ const AuthenticatedApp = () => {
         <Route path="/fiche-produit" element={<FicheProduit />} />
         {/* Réservé aux administrateurs : les utilisateurs standard n'ont accès qu'à la Fiche produit */}
         <Route path="/" element={<AdminOnly><Home /></AdminOnly>} />
-        <Route path="/presentation" element={<AdminOnly><Presentation /></AdminOnly>} />
+        <Route path="/presentation" element={<AdminOnly><PresentationFiche showShareLink /></AdminOnly>} />
+        <Route path="/presentation-catalogue" element={<AdminOnly><Presentation /></AdminOnly>} />
         <Route path="/users" element={<AdminOnly><Users /></AdminOnly>} />
         <Route path="/statistiques" element={<AdminOnly><Statistiques /></AdminOnly>} />
         <Route path="/referentiel" element={<AdminOnly><Referentiel /></AdminOnly>} />
