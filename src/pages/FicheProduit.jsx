@@ -388,7 +388,11 @@ export default function FicheProduit() {
       <header className="border-b border-border bg-card/80 backdrop-blur-sm sticky top-0 z-10">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            {isAdmin && <Button variant="ghost" size="icon" onClick={() => navigate('/')}><ArrowLeft className="w-4 h-4" /></Button>}
+            {isAdmin && (
+              <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={() => navigate('/')}>
+                <ArrowLeft className="w-4 h-4" /> <span className="hidden sm:inline">Administration</span>
+              </Button>
+            )}
             <h1 className="font-bold text-lg flex items-center gap-2"><FileText className="w-5 h-5 text-primary" /> Créer une affiche promo</h1>
           </div>
           {!isSimulating && (

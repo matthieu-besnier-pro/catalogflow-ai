@@ -45,13 +45,30 @@ const InviteRedeemer = () => {
   return null;
 };
 
+const RoleLoader = () => (
+  <div className="fixed inset-0 flex items-center justify-center">
+    <div className="w-8 h-8 border-4 border-slate-200 border-t-slate-800 rounded-full animate-spin"></div>
+  </div>
+);
+
 // Réserve une route aux administrateurs ; un utilisateur standard est renvoyé vers la Fiche produit.
 const AdminOnly = ({ children }) => {
   // On se base sur l'utilisateur « effectif » : en mode « Voir en tant que »,
   // l'admin est restreint exactement comme l'utilisateur simulé.
   const { user } = useEffectiveUser();
-  if (user && user.role !== 'admin') return <Navigate to="/fiche-produit" replace />;
+  // Tant que le rôle n'est pas connu, on n'affiche RIEN d'administrateur
+  // (sinon un magasinier aperçoit l'outil d'enrichissement avant d'être redirigé).
+  if (!user) return <RoleLoader />;
+  if (user.role !== 'admin') return <Navigate to="/fiche-produit" replace />;
   return children;
+};
+
+// Page d'entrée : un admin arrive sur l'espace d'administration,
+// un magasinier va directement sur son outil (Fiche produit).
+const Landing = () => {
+  const { user } = useEffectiveUser();
+  if (!user) return <RoleLoader />;
+  return user.role === 'admin' ? <Home /> : <Navigate to="/fiche-produit" replace />;
 };
 
 // Pages consultables SANS compte (lien de présentation, lien d'invitation)
@@ -103,7 +120,7 @@ const AuthenticatedApp = () => {
         {/* Ouvert à tous les comptes connectés */}
         <Route path="/fiche-produit" element={<FicheProduit />} />
         {/* Réservé aux administrateurs : les utilisateurs standard n'ont accès qu'à la Fiche produit */}
-        <Route path="/" element={<AdminOnly><Home /></AdminOnly>} />
+        <Route path="/" element={<Landing />} />
         <Route path="/presentation" element={<AdminOnly><PresentationFiche showShareLink /></AdminOnly>} />
         <Route path="/presentation-catalogue" element={<AdminOnly><Presentation /></AdminOnly>} />
         <Route path="/users" element={<AdminOnly><Users /></AdminOnly>} />

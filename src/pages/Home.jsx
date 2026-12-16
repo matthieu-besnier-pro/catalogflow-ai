@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
 import ImportZone from '../components/import/ImportZone';
-import { Sparkles, ArrowRight, Package, Zap, Shield } from 'lucide-react';
+import { Sparkles, ArrowRight, Package, Zap, Shield, FileText } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 export default function Home() {
@@ -42,37 +42,34 @@ export default function Home() {
             </div>
             <span className="font-bold text-lg">CatalogIA</span>
           </div>
-          <nav className="flex items-center gap-5">
-            <button
-              onClick={() => navigate('/presentation')}
-              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
-              Présentation
-            </button>
+          <nav className="flex items-center gap-4">
+            {/* Outil ouvert à toute l'équipe */}
             <button
               onClick={() => navigate('/fiche-produit')}
-              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold bg-primary text-primary-foreground px-3 py-1.5 rounded-lg hover:opacity-90 transition"
             >
-              Fiche produit
+              <FileText className="w-4 h-4" /> Affiches promo
             </button>
-            <button
-              onClick={() => navigate('/history')}
-              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
-              Mes imports
-            </button>
-            <button
-              onClick={() => navigate('/referentiel')}
-              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
-              Référentiel
-            </button>
-            <button
-              onClick={() => navigate('/users')}
-              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
-              Utilisateurs
-            </button>
+
+            {/* Espace administrateur */}
+            <span className="hidden sm:flex items-center gap-1 text-[11px] uppercase tracking-wide text-muted-foreground/70 pl-2 border-l border-border">
+              <Shield className="w-3 h-3" /> Admin
+            </span>
+            {[
+              { to: '/history', label: 'Mes imports' },
+              { to: '/referentiel', label: 'Référentiel' },
+              { to: '/statistiques', label: 'Statistiques' },
+              { to: '/users', label: 'Utilisateurs' },
+              { to: '/presentation', label: 'Présentation' },
+            ].map((l) => (
+              <button
+                key={l.to}
+                onClick={() => navigate(l.to)}
+                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+              >
+                {l.label}
+              </button>
+            ))}
           </nav>
         </div>
       </header>
